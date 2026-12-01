@@ -199,7 +199,13 @@ def test_create_time_dynamic_layer_offers_only_sheet_variables(tsm, time_dynamic
     assert len(written) == 19 * 2 + 2
     distinct_files = {os.path.basename(f['gltf']) for f in meta['files']}
     assert sorted(f for f in gltf_files if f.endswith('.glb')) == sorted(distinct_files)
-    assert 21 < len(distinct_files) < len(written)
+    # 7 variables differ between the 2 time steps and have a file for each; the other 14 have one file
+    files_by_variable = {}
+    for f in meta['files']:
+        files_by_variable.setdefault(f['variable'], set()).add(f['gltf'])
+    changing = sorted(variable for variable, files in files_by_variable.items() if len(files) == 2)
+    assert changing == ['EvpSoil', 'GFlux', 'HFlux', 'LFlux', 'RootMoist', 'SoilMoist', 'TotalET']
+    assert len(distinct_files) == 7 * 2 + 14
     assert len([f for f in gltf_files if f.endswith('_legend.png')]) == 21
     assert not {'ID', 'Mu', 'Mi', 'Upack', 'StomRes'} & set(written)  # index, hidden and ignored columns
     assert not {'IWE', 'LWE', 'SnSub', 'SnEvap', 'IntSub', 'ET'} & set(written)  # shown combined instead
