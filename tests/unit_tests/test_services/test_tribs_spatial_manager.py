@@ -444,6 +444,10 @@ def test_create_tribs_czml_layer_for_basin_output_ends_at_the_run_length_in_the_
     assert {v['end'] for v in meta['variables']} == {'2004-06-01T02:00:00Z'}
 
 
+# The projection of the salas mesh. A WGS 84 one: converting it needs no datum grid, which PROJ would have to download
+SALAS_MESH_EPSG = 32613
+
+
 def _basin_dataset_with_mesh(tmp_path, files_dir):
     """An mrf dataset whose realization's mesh files (nodes, tri, z, edges) are all there: the salas mesh."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_MRF, 'simple.mrf')
@@ -455,7 +459,7 @@ def _basin_dataset_with_mesh(tmp_path, files_dir):
 def test_create_tribs_czml_layer_for_basin_output_writes_the_mesh_surface(tsm, tmp_path, files_dir):
     dataset, session = _basin_dataset_with_mesh(tmp_path, files_dir)
 
-    meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 26913)
+    meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), SALAS_MESH_EPSG)
 
     # The surface is one glTF file next to the features and the values, placed by its own origin
     assert sorted(os.listdir(tmp_path / 'added')) == ['ds-1.czml', 'surface.glb', 'values']
@@ -528,7 +532,7 @@ def test_create_layer_for_basin_dataset_names_the_surface_in_the_viz(tsm, tmp_pa
     dataset.file_collection.file_database_id = 'fdb'
     dataset.file_collection.id = 'fc'
 
-    tsm.create_layer_for_dataset(dataset, 26913, session)
+    tsm.create_layer_for_dataset(dataset, SALAS_MESH_EPSG, session)
 
     viz = _viz_set_on(dataset)
     assert viz['url'] == ['fdb/fc/czml/ds-1.czml']  # the surface is not a feature document
