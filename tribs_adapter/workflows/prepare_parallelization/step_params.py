@@ -46,7 +46,7 @@ class DatasetParam(param.Parameterized):
         self.param.add_parameter(
             'tin_dataset',
             param.Selector(
-                label='TIN Dataset',
+                label='TIN Dataset (only TINs with more than one reach are listed)',
                 doc='Select a TIN dataset to use for parallel partitioning.',
                 objects=tin_options,
                 check_on_set=True,
