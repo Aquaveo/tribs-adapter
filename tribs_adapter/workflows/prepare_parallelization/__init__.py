@@ -7,7 +7,7 @@ from tethysext.atcore.models.resource_workflow_results import (
 )
 from tribs_adapter.app_users import TribsRoles
 
-from .jobs import preprocess_tin_job_callback, run_metis_job_callback
+from .jobs import run_metis_job_callback
 
 
 class PrepareParallelizationWorkflow(TribsWorkflow):
@@ -53,43 +53,23 @@ class PrepareParallelizationWorkflow(TribsWorkflow):
         )
         workflow.steps.append(select_tin_step)
 
-        # 2. Check how many reaches are in the TIN dataset
-        proprocess_tin_step = SpatialCondorJobRWS(
-            name='Preprocess TIN',
-            order=20,
-            help='Review the input and then press the Run button to preprocess the TIN dataset. '
-            'Press Next after the execution completes to continue.',
-            options={
-                'scheduler': app.SCHEDULER_NAME,
-                'jobs': preprocess_tin_job_callback,
-                'working_message': 'Please wait for the execution to finish running before proceeding.',
-                'error_message': 'An error occurred with the run. Please adjust your input and try running again.',
-                'pending_message': 'Please run the workflow to continue.'
-            },
-            geoserver_name=geoserver_name,
-            map_manager=map_manager,
-            spatial_manager=spatial_manager,
-            active_roles=[TribsRoles.ORG_USER, TribsRoles.ORG_ADMIN]
-        )
-        workflow.steps.append(proprocess_tin_step)
-
-        # 3. Model Setup - FormInputRWS
+        # 2. Model Setup - FormInputRWS
         # Select the partition mode (SF, SSF), num of processors (min 1?, max 100?)
         # -------------------------------------------------------------------------------------------------------------
         model_setup_step = FormInputRWS(
             name='Configure Parallelization Options',
-            order=30,
+            order=20,
             help="Choose a parallelization approach and the number of processors to use in the parallel run of tRIBS.",
             options={'param_class': 'tribs_adapter.workflows.prepare_parallelization.step_params.ModelSetupParam'},
             active_roles=[TribsRoles.ORG_USER, TribsRoles.ORG_ADMIN]
         )
         workflow.steps.append(model_setup_step)
 
-        # 4. Run METIS - SpatialCondorJobRWS
+        # 3. Run METIS - SpatialCondorJobRWS
         # -------------------------------------------------------------------------------------------------------------
         run_metis_step = SpatialCondorJobRWS(
             name='Run METIS',
-            order=40,
+            order=30,
             help='Review the input and then press the Run button to run METIS. '
             'Press Next after the execution completes to continue.',
             options={
@@ -106,13 +86,13 @@ class PrepareParallelizationWorkflow(TribsWorkflow):
         )
         workflow.steps.append(run_metis_step)
 
-        # 5. Visualization - ResourceWorkflowResult
+        # 4. Visualization - ResourceWorkflowResult
         # Show the partition graph and plots (Np vs. p) as a result
         # Save the visualization as a new dataset
         # -------------------------------------------------------------------------------------------------------------
         visualization_step = ResultsResourceWorkflowStep(
             name='Partitioning Results',
-            order=50,
+            order=40,
             help='Evaluate the efficiency of the parallel partitioning.',
             options={},
             active_roles=[TribsRoles.ORG_USER, TribsRoles.ORG_ADMIN]

@@ -1,5 +1,5 @@
 from pathlib import Path
-from tribs_adapter.workflows.utilities import get_condor_env, safe_str
+from tribs_adapter.workflows.utilities import get_condor_env
 
 REQUEST_CPUS_PER_JOB = 1
 JOB_EXECUTABLES_DIR = Path(__file__).parent / 'job_executables'
@@ -7,36 +7,13 @@ JOB_EXECUTABLES_DIR = Path(__file__).parent / 'job_executables'
 
 def preprocess_tin_job_callback(condor_workflow):
     """
-    Define the Condor Jobs for the Preprocess TIN step.
+    Removed Preprocess TIN step. Kept because workflows created before its removal store a pickled
+    reference to this function in their step options, and those workflows must still load.
 
     Returns:
-        list<dicts>: Condor Job dicts, one for each job.
+        list<dicts>: No jobs.
     """
-
-    condor_env = get_condor_env()
-    resource_workflow = condor_workflow.resource_workflow
-    select_tin_step = resource_workflow.get_step_by_name('Select Datasets')
-    tin_dataset = select_tin_step.get_parameter('form-values').get('tin_dataset')
-    tin_dataset_name, tin_dataset_id = tin_dataset.split(':')
-    tin_dataset_name = safe_str(tin_dataset_name)
-
-    job_name = 'preprocess_tin_dataset'
-    executable = f'{job_name}.py'
-    job = {
-        'name': job_name,
-        'condorpy_template_name': 'vanilla_transfer_files',
-        'category': 'generic_job',
-        'remote_input_files': [str(JOB_EXECUTABLES_DIR / executable), ],
-        'attributes': {
-            'executable': executable,
-            'arguments': [tin_dataset_name, tin_dataset_id],
-            'transfer_input_files': [],
-            'transfer_output_files': [],
-            'environment': condor_env,
-            'request_cpus': REQUEST_CPUS_PER_JOB
-        }
-    }
-    return [job]
+    return []
 
 
 def run_metis_job_callback(condor_workflow):
