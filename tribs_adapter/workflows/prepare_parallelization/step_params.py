@@ -1,9 +1,27 @@
+import os
 import logging
 import param
 from tribs_adapter.common.dataset_types import DatasetTypes
+from tribs_adapter.resources.dataset import Dataset
 from tethysext.atcore.models.app_users.resource_workflow import ResourceWorkflow
 
 log = logging.getLogger(f'tethys.{__name__}')
+
+
+def get_num_reach(dataset, session):
+    """Return the TIN's reach count, computing and saving it for TINs made before num_reach existed."""
+    num_reach = dataset.get_attribute('num_reach')
+    if num_reach is not None:
+        return num_reach
+    client = dataset.file_collection_client
+    reach_files = [f for f in client.files if f.endswith('.reach')]
+    if not reach_files:
+        return None
+    with open(os.path.join(client.path, reach_files[0]), 'r') as file:
+        num_reach = sum(1 for _ in file)
+    dataset.set_attribute('num_reach', num_reach)
+    session.commit()
+    return num_reach
 
 
 class DatasetParam(param.Parameterized):
@@ -21,7 +39,9 @@ class DatasetParam(param.Parameterized):
     def set_data_options(self):
         tin_options = [
             f'{dataset.name}:{dataset.id}'
-            for dataset in self._resource.datasets if dataset.dataset_type is DatasetTypes.TRIBS_TIN
+            for dataset in self._resource.datasets
+            if dataset.dataset_type is DatasetTypes.TRIBS_TIN
+            and (get_num_reach(dataset, self._session) or 0) > 1
         ]
         self.param.add_parameter(
             'tin_dataset',
@@ -81,7 +101,11 @@ class ModelSetupParam(param.Parameterized):
 
         workflow_id = self._request.path.split('/step')[0].split('/')[-1]
         workflow = self._session.query(ResourceWorkflow).get(workflow_id)
-        num_reach = int(workflow.get_attribute('preprocess_tin_output').get('num_reach'))
+        tin_value = workflow.get_step_by_name('Select Datasets').get_parameter('form-values').get('tin_dataset')
+        tin_dataset = self._session.query(Dataset).get(tin_value.split(':')[-1])
+        # The Select Datasets step only offers TINs with more than one reach. min() keeps the bounds valid for
+        # workflows that picked a single-reach TIN before that filter existed.
+        num_reach = int(get_num_reach(tin_dataset, self._session) or 1)
         num_processor_min = min(num_reach, 2)
         num_processor_max = min(num_reach, 256)
         self.param.add_parameter(
@@ -89,17 +113,9 @@ class ModelSetupParam(param.Parameterized):
             param.Integer(
                 default=num_processor_min,
                 bounds=(num_processor_min, num_processor_max),
-                label=(
-                    "Number of Processors " +
-                    (f"(Input a number between {num_processor_min} and {num_processor_max})" if num_reach != 1 else "")
-                ),
-                doc=(
-                    "⚠ The model cannot run because this dataset contains only one reach. "
-                    "Please select a different dataset and try again."
-                    if num_reach == 1 else f"Input a number between {num_processor_min} and {num_processor_max}"
-                ),
+                label=f"Number of Processors (Input a number between {num_processor_min} and {num_processor_max})",
+                doc=f"Input a number between {num_processor_min} and {num_processor_max}",
                 precedence=2,
                 allow_None=False,
-                readonly=True if num_reach == 1 else False,
             )
         )
