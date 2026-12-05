@@ -213,7 +213,7 @@ def run_tribs(project_dir, project_file, tribs_executable=None, silent=False):
     mpirun, mpi_env = get_mpi_launcher()
 
     # Command and arguments
-    # TODO should I add the num of processor here?
+    # TODO should I add the num of processor here? mpirun tRIBSpar tRIBS.in
     tribs_command = [mpirun, os.path.join(project_dir, str(tribs_executable)), project_file]
 
     # Run tRIBS

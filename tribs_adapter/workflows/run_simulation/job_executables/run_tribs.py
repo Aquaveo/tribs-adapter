@@ -88,9 +88,9 @@ def main(
     # 3 - Run tRIBS on the project
     run_start = datetime.datetime.now()
     print(f'Initializing for running tRIBS at {run_start}')
-    p = run_tribs(project_dir, tribs_input_file, tribs_executable='tRIBSpar')  # TODO run tribspar here
+    p = run_tribs(project_dir, tribs_input_file, tribs_executable='tRIBSpar')
     if p.returncode != 0:
-        raise SubprocessError(f"Error running tRIBS.  Returned non-zero exit status {p.returncode}.\n{p.stderr}")
+        raise SubprocessError(f"Error running tRIBS. Returned non-zero exit status {p.returncode}.\n{p.stderr}")
     run_end = datetime.datetime.now()
     print(f'Completed at {run_end}')
     print(f'Run duration:  {run_end - run_start}\n')

@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from ..utilities import safe_str, get_condor_env, get_tribspar_executable_path
+from ..utilities import safe_str, get_condor_env
 
 REQUEST_CPUS_PER_JOB = 1
 JOB_EXECUTABLES_DIR = Path(__file__).parent / 'job_executables'
@@ -50,7 +50,6 @@ def build_run_jobs_callback(condor_workflow):
     condor_env = get_condor_env()
     resource_workflow = condor_workflow.resource_workflow
     job_executables_dir = Path(__file__).parent / 'job_executables'
-    tRIBSpar_path = str(get_tribspar_executable_path())
     num_procs = resource_workflow.get_attribute('preprocess_parallel_partition_output').get('num_procs')
     machine_count = int(num_procs / 8) if not num_procs % 8 else int(num_procs / 8) + 1
 
@@ -60,7 +59,7 @@ def build_run_jobs_callback(condor_workflow):
         'remote_input_files': [os.path.join(job_executables_dir, 'assemble_files.py'), ],
         'attributes': {
             'executable': 'assemble_files.py',
-            'transfer_output_files': ['tRIBS.zip'],
+            'transfer_output_files': ['tRIBS'],
             'environment': condor_env,
             'request_cpus': REQUEST_CPUS_PER_JOB
         },
@@ -71,11 +70,18 @@ def build_run_jobs_callback(condor_workflow):
         'condorpy_template_name': 'vanilla_transfer_files',
         'remote_input_files': [
             os.path.join(job_executables_dir, 'run_tribs.py'),
-            tRIBSpar_path,
         ],
         'attributes': {
-            'executable': 'run_tribs.py',
-            'transfer_input_files': ['../assemble_files/tRIBS.zip', '../tRIBSpar'],
+            'arguments': ['tRIBS.in'],
+            'executable': 'assemble_files/tRIBS/tRIBSpar',
+            'transfer_input_files': [
+                '../assemble_files/tRIBS/Input',
+                '../assemble_files/tRIBS/Output',
+                '../assemble_files/tRIBS/Rain',
+                '../assemble_files/tRIBS/Weather',
+                '../assemble_files/tRIBS/tRIBS.in',
+                '../assemble_files/tRIBS/tRIBSpar'
+            ],
             'transfer_output_files': [
                 # 'tribs_files',  # Uncomment to leave behind unzipped tRIBS input files for debugging
             ],
@@ -86,9 +92,10 @@ def build_run_jobs_callback(condor_workflow):
             'should_transfer_files': 'YES',
             'transfer_executable': 'TRUE',
             'when_to_transfer_output': 'ON_EXIT_OR_EVICT',
-            # TODO run tribsPar as executable, and add pre-script and post-script
+            # TODO run tRISpar as executable, and add pre-script and post-script
         },
         'parents': [assemble_job['name']],
+        'use_atcore_args': False  # don't use default condor job args
     }
 
     # Add to workflow jobs

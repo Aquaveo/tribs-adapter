@@ -10,14 +10,13 @@
 import os
 import re
 import shutil
-import tempfile
 from datetime import datetime
 import pandas as pd
 
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tribs_adapter.io.input_file import FileDatabasePathCollection
 from tribs_adapter.resources import Dataset
-from tribs_adapter.workflows.utilities import safe_str
+from tribs_adapter.workflows.utilities import safe_str, get_tribspar_executable_path
 
 
 @workflow_step_job
@@ -115,7 +114,7 @@ def main(
             for file in client.files:
                 # Read the mdf files to get the start date
                 if file.endswith('.mdf'):
-                    df = pd.read_csv(os.path.join(client.path, file), delim_whitespace=True)
+                    df = pd.read_csv(os.path.join(client.path, file), sep=r'\s+')
                     first_date = datetime(df['Y'][0], df['M'][0], df['D'][0], df['H'][0])
                     lastrow_idx = df.shape[0] - 1
                     last_date = datetime(
@@ -195,8 +194,11 @@ def main(
 
     # ==================================================================================================================
     print("\n\nRun Assemble Files...\n\n")
-    tf_files_dir = tempfile.TemporaryDirectory(prefix='srp_assemble_')
-    print(f'Storing files temporarily in:  {tf_files_dir.name}')
+    tf_files_dir = os.path.join(os.getcwd(), 'tRIBS')
+    if os.path.exists(tf_files_dir):
+        shutil.rmtree(tf_files_dir)
+    os.mkdir(tf_files_dir)
+    print(f'Storing files temporarily in:  {tf_files_dir}')
 
     # 1 - Get the available scenarios
     scenario_step = workflow.get_step_by_name("Select a Scenario")
@@ -220,15 +222,15 @@ def main(
 
     # 4 - Write scenario data
     if entered_scenario:
-        entered_scenario.export(tf_files_dir.name)
+        entered_scenario.export(tf_files_dir)
 
         # Make the output directories if they don't exist
-        if not os.path.exists(os.path.join(tf_files_dir.name, 'Output')):
-            os.mkdir(os.path.join(tf_files_dir.name, 'Output'))
-        if not os.path.exists(os.path.join(tf_files_dir.name, 'Output', 'voronoi')):
-            os.mkdir(os.path.join(tf_files_dir.name, 'Output', 'voronoi'))
-        if not os.path.exists(os.path.join(tf_files_dir.name, 'Output', 'hyd')):
-            os.mkdir(os.path.join(tf_files_dir.name, 'Output', 'hyd'))
+        if not os.path.exists(os.path.join(tf_files_dir, 'Output')):
+            os.mkdir(os.path.join(tf_files_dir, 'Output'))
+        if not os.path.exists(os.path.join(tf_files_dir, 'Output', 'voronoi')):
+            os.mkdir(os.path.join(tf_files_dir, 'Output', 'voronoi'))
+        if not os.path.exists(os.path.join(tf_files_dir, 'Output', 'hyd')):
+            os.mkdir(os.path.join(tf_files_dir, 'Output', 'hyd'))
     else:
         msg = 'ERROR:  No scenario found.  Quitting.'
         print(msg)
@@ -236,7 +238,7 @@ def main(
 
     # 5 - Clean up any SDF files, pointing to MDF files
     print('\nCleaning up tRIBSmodel input files...\n')
-    _clean_up_sdf_files(tf_files_dir.name)
+    _clean_up_sdf_files(tf_files_dir)
 
     # 6 - Look for some common issues
     # RAINSOURCE:
@@ -277,9 +279,7 @@ def main(
         if scgrid == '' or scgrid is None:
             raise ValueError("ERROR:  parameter SCGRID has not been entered.  Required for OPTSOILTYPE = 1.")
 
-    # 7 - Zip up files
-    print('\nArchiving tRIBS model input files...\n')
-    output_archive = shutil.make_archive('tRIBS', 'zip', tf_files_dir.name)
-    print(f'\nWrote archive = {output_archive}\n')
+    # 7 Copy tRIBSpar to the same folder
+    shutil.copy2(get_tribspar_executable_path(), os.path.join(tf_files_dir, 'tRIBSpar'))
 
     print('\n\nScript assemble_files completed with normal execution.\n\n')
