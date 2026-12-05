@@ -10,6 +10,7 @@ One place knows the file layouts, so the map layers and the plots read the same 
 
 The time of a row is the hour in its time column (hours since the start of the run), never its row number.
 """
+import csv
 import logging
 import os
 import re
@@ -38,9 +39,30 @@ def parse_header(header_line):
     return [canonical_layer_name(column) for column in columns]
 
 
-def _read_rows(path, lines, columns):
+def _read_rows(path, header_lines, columns):
+    """The data rows of ``path`` (everything after its first ``header_lines`` lines) as a DataFrame of floats.
+
+    The rows are read with ``pd.read_csv``, which takes a fraction of the time of splitting each line (a ``.qout``
+    file of a multi-year run has hundreds of thousands of rows). Whatever it cannot read as a full table of numbers
+    is read again line by line, which is what says what is wrong with the file and on which line.
+    """
+    try:
+        # QUOTE_NONE: a quote is part of a value, and so not a number, as it is when read line by line
+        frame = pd.read_csv(path, sep=r'\s+', header=None, skiprows=header_lines, dtype=float, quoting=csv.QUOTE_NONE)
+    except ValueError:  # also pandas' ParserError (a row longer than the first) and EmptyDataError (no rows)
+        return _read_rows_by_line(path, header_lines, columns)
+    # A row shorter than the first is filled with nan, which a file may also hold as a value: the lines tell
+    if frame.shape[1] != len(columns) or frame.isna().to_numpy().any():
+        return _read_rows_by_line(path, header_lines, columns)
+    frame.columns = columns
+    return frame
+
+
+def _read_rows_by_line(path, header_lines, columns):
     rows = []
-    for number, line in lines:
+    with open(path, 'r') as f:
+        lines = f.readlines()[header_lines:]
+    for number, line in enumerate(lines, start=header_lines + 1):
         tokens = line.split()
         if not tokens:
             continue
@@ -65,13 +87,13 @@ def read_node_file(path):
             the header or when there is no data. A file that cannot be read must fail the layer, not empty it.
     """
     with open(path, 'r') as f:
-        lines = f.readlines()
-    columns = parse_header(lines[0]) if lines else []
+        header_line = f.readline()
+    columns = parse_header(header_line) if header_line else []
     if NODE_TIME_COLUMN not in columns:
         raise ValueError(f'Could not find the {NODE_TIME_COLUMN} column in the header of {os.path.basename(path)}.')
     if len(set(columns)) != len(columns):
         raise ValueError(f'The header of {os.path.basename(path)} names a column twice.')
-    return _read_rows(path, enumerate(lines[1:], start=2), columns)
+    return _read_rows(path, 1, columns)
 
 
 def node_file_variables(path):
@@ -94,9 +116,9 @@ def read_basin_file(path):
             data.
     """
     with open(path, 'r') as f:
-        lines = f.readlines()
-    header = lines[0].rstrip('\r\n').split('\t') if lines else []
-    unit_cells = lines[1].rstrip('\r\n').split('\t') if len(lines) > 1 else []
+        header_line, units_line = f.readline(), f.readline()
+    header = header_line.rstrip('\r\n').split('\t') if header_line else []
+    unit_cells = units_line.rstrip('\r\n').split('\t') if units_line else []
     columns, units = [], {}
     for position, cell in enumerate(header):
         if not cell.strip():
@@ -108,7 +130,7 @@ def read_basin_file(path):
         units[column] = None if token in ('', '[]', '[-]', '-') else token
     if BASIN_TIME_COLUMN not in columns:
         raise ValueError(f'Could not find the {BASIN_TIME_COLUMN} column in the header of {os.path.basename(path)}.')
-    return _read_rows(path, enumerate(lines[2:], start=3), columns), units
+    return _read_rows(path, 2, columns), units
 
 
 # The run length in the name of a basin file: salas0240_00.mrf is the file of a 240 hour run
