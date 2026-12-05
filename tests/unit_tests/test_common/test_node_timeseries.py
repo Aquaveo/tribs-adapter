@@ -248,8 +248,9 @@ WELL_FORMED = [
     ('tabs0002_00.mrf', 2, 'Time\tSrf\t\nhr\tm3/s\t\n1.0\t0.25\t\n2.0\t0.50\t\n'),
     ('windows.pixel', 1, 'NodeID Time_hr\r\n7 1.0\r\n7 2.0\r\n'),
     ('blanks.pixel', 1, 'NodeID Time_hr\n\n7 1.0\n   \n7 2.0\n\n'),
+    ('digits.pixel', 1, 'NodeID Time_hr\n7 0.30000000000000004\n7 1.7976931348623157e+308\n'),
 ]
-WELL_FORMED_IDS = ['pixel', 'qout', 'mrf', 'trailing tabs', 'windows line ends', 'blank lines']
+WELL_FORMED_IDS = ['pixel', 'qout', 'mrf', 'trailing tabs', 'windows line ends', 'blank lines', 'all the digits']
 NAN_AND_INF = ('nan.pixel', 1, 'NodeID Time_hr\n7 nan\n7 inf\n')
 
 
