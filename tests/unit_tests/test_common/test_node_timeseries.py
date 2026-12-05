@@ -1,6 +1,7 @@
 """Tests for the readers of node, outlet and basin time series files (tribs_adapter/common/node_timeseries.py)."""
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from tribs_adapter.common import node_timeseries as nts
@@ -238,3 +239,64 @@ def test_read_basin_series_names_a_file_with_no_rows_within_its_run(tmp_path):
 
     with pytest.raises(ValueError, match='salas0003_00.mrf has no rows within its run of 3.0 hours'):
         nts.read_basin_series(_write(tmp_path / 'salas0003_00.mrf', text))
+
+
+WELL_FORMED = [
+    ('a.pixel', 1, NUMBERED_PIXEL),
+    ('a_Outlet.qout', 1, QOUT),
+    ('a0002_00.mrf', 2, MRF),
+    ('tabs0002_00.mrf', 2, 'Time\tSrf\t\nhr\tm3/s\t\n1.0\t0.25\t\n2.0\t0.50\t\n'),
+    ('windows.pixel', 1, 'NodeID Time_hr\r\n7 1.0\r\n7 2.0\r\n'),
+    ('blanks.pixel', 1, 'NodeID Time_hr\n\n7 1.0\n   \n7 2.0\n\n'),
+    ('digits.pixel', 1, 'NodeID Time_hr\n7 0.30000000000000004\n7 1.7976931348623157e+308\n'),
+]
+WELL_FORMED_IDS = ['pixel', 'qout', 'mrf', 'trailing tabs', 'windows line ends', 'blank lines', 'all the digits']
+NAN_AND_INF = ('nan.pixel', 1, 'NodeID Time_hr\n7 nan\n7 inf\n')
+
+
+def _columns_of(text):
+    """A name for each value of the last data row."""
+    return [f'c{i}' for i in range(len(text.split()) and len(text.strip().splitlines()[-1].split()))]
+
+
+@pytest.mark.parametrize('name, header_lines, text', WELL_FORMED + [NAN_AND_INF], ids=WELL_FORMED_IDS + ['nan and inf'])
+def test_read_rows_reads_what_the_line_by_line_reader_reads(tmp_path, name, header_lines, text):
+    """The fast read is a shortcut for the line by line reader: same rows, same values, same types."""
+    path = _write(tmp_path / name, text)
+    columns = _columns_of(text)
+
+    frame = nts._read_rows(path, header_lines, columns)
+
+    pd.testing.assert_frame_equal(frame, nts._read_rows_by_line(path, header_lines, columns), check_exact=True)
+
+
+@pytest.mark.parametrize('name, header_lines, text', WELL_FORMED, ids=WELL_FORMED_IDS)
+def test_read_rows_reads_a_well_formed_file_without_going_line_by_line(tmp_path, monkeypatch, name, header_lines, text):
+    """What makes a long file quick to read: the layouts tRIBS writes must not end up in the line by line reader."""
+    path = _write(tmp_path / name, text)
+
+    def no_line_by_line(*args):
+        raise AssertionError('read line by line')
+
+    monkeypatch.setattr(nts, '_read_rows_by_line', no_line_by_line)
+
+    assert len(nts._read_rows(path, header_lines, _columns_of(text))) == 2
+
+
+@pytest.mark.parametrize('text, message', [
+    ('NodeID Time_hr Nwt_mm\n1 1.0 2.0\n1 2.0\n', 'Line 3 of bad.pixel has 2 values for 3 columns'),
+    ('NodeID Time_hr Nwt_mm\n1 1.0 2.0\n1 2.0 3.0 4.0\n', 'Line 3 of bad.pixel has 4 values for 3 columns'),
+    ('NodeID Time_hr Nwt_mm\n1 1.0 2.0 3.0\n1 2.0 3.0 4.0\n', 'Line 2 of bad.pixel has 4 values for 3 columns'),
+    ('NodeID Time_hr Nwt_mm\n1 1.0 "2.0"\n', 'Line 2 of bad.pixel holds a value that is not a number'),
+    ('NodeID Time_hr Nwt_mm\n\n\n', 'bad.pixel has no data rows'),
+], ids=['short later row', 'long later row', 'every row long', 'quoted value', 'only blank lines'])
+def test_read_node_file_names_the_line_the_fast_read_gives_up_on(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        nts.read_node_file(_write(tmp_path / 'bad.pixel', text))
+
+
+def test_read_basin_file_counts_a_blank_units_line_as_the_units_line(tmp_path):
+    frame, units = nts.read_basin_file(_write(tmp_path / 'a0002_00.mrf', 'Time\tSrf\n\n1.0\t0.25\n2.0\t0.50\n'))
+
+    assert frame['Time'].tolist() == [1.0, 2.0]
+    assert units == {'Time': None, 'Srf': None}
