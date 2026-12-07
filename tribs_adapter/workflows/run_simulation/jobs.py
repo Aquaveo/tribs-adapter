@@ -1,9 +1,11 @@
+import math
 import os
 from pathlib import Path
 
 from ..utilities import safe_str, get_condor_env
 
 REQUEST_CPUS_PER_JOB = 1
+CORES_PER_MACHINE = 8  # cores per Condor execute machine; MPI processes packed per parallel-universe slot
 JOB_EXECUTABLES_DIR = Path(__file__).parent / 'job_executables'
 
 
@@ -51,7 +53,6 @@ def build_run_jobs_callback(condor_workflow):
     resource_workflow = condor_workflow.resource_workflow
     job_executables_dir = Path(__file__).parent / 'job_executables'
     num_procs = resource_workflow.get_attribute('preprocess_parallel_partition_output').get('num_procs')
-    machine_count = int(num_procs / 8) if not num_procs % 8 else int(num_procs / 8) + 1
 
     assemble_job = {
         'name': 'assemble_files',
@@ -65,41 +66,54 @@ def build_run_jobs_callback(condor_workflow):
         },
     }
 
+    # Parallel universe: Condor claims machine_count slots of request_cpus each, and openmpiscript (run on every
+    # slot) has node 0 launch `mpirun -np $TRIBS_NUM_PROCS tRIBSpar tRIBS.in` across them, one MPI process per
+    # partition in the GRAPHFILE (.reach). Up to CORES_PER_MACHINE processes are packed on each machine.
+    machine_count = math.ceil(num_procs / CORES_PER_MACHINE)
     run_job = {
         'name': 'run_tribs',
         'condorpy_template_name': 'vanilla_transfer_files',
         'remote_input_files': [
-            os.path.join(job_executables_dir, 'run_tribs.py'),
+            os.path.join(job_executables_dir, 'openmpiscript'),
         ],
         'attributes': {
-            'arguments': ['tRIBS.in'],
-            'executable': 'assemble_files/tRIBS/tRIBSpar',
+            'universe': 'parallel',
+            'executable': 'openmpiscript',
+            'arguments': ['tRIBSpar', 'tRIBS.in'],
             'transfer_input_files': [
                 '../assemble_files/tRIBS/Input',
                 '../assemble_files/tRIBS/Output',
                 '../assemble_files/tRIBS/Rain',
                 '../assemble_files/tRIBS/Weather',
                 '../assemble_files/tRIBS/tRIBS.in',
-                '../assemble_files/tRIBS/tRIBSpar'
+                '../assemble_files/tRIBS/tRIBSpar',
             ],
-            'transfer_output_files': [
-                # 'tribs_files',  # Uncomment to leave behind unzipped tRIBS input files for debugging
-            ],
-            'environment': condor_env,
-            'request_cpus': num_procs,
-            'universe': 'parallel',
+            'transfer_output_files': ['Output'],
+            'environment': f'{condor_env};TRIBS_NUM_PROCS={num_procs}',
             'machine_count': machine_count,
+            'request_cpus': min(num_procs, CORES_PER_MACHINE),
             'should_transfer_files': 'YES',
             'transfer_executable': 'TRUE',
             'when_to_transfer_output': 'ON_EXIT_OR_EVICT',
-            # TODO run tRISpar as executable, and add pre-script and post-script
         },
         'parents': [assemble_job['name']],
-        'use_atcore_args': False  # don't use default condor job args
+        'use_atcore_args': False  # openmpiscript takes only the MPI executable and its arguments
     }
 
-    # Add to workflow jobs
-    return [assemble_job, run_job]
+    realization_job = {
+        'name': 'create_realization',
+        'condorpy_template_name': 'vanilla_transfer_files',
+        'remote_input_files': [os.path.join(job_executables_dir, 'create_realization.py'), ],
+        'attributes': {
+            'executable': 'create_realization.py',
+            'transfer_input_files': [f'../{run_job["name"]}/Output'],
+            'environment': condor_env,
+            'request_cpus': REQUEST_CPUS_PER_JOB,
+        },
+        'parents': [run_job['name']],
+    }
+
+    return [assemble_job, run_job, realization_job]
 
 
 def build_jobs_callback(condor_workflow):

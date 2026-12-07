@@ -196,13 +196,16 @@ def get_mpi_launcher():
     return mpirun, env
 
 
-def run_tribs(project_dir, project_file, tribs_executable=None, silent=False):
+def run_tribs(project_dir, project_file, tribs_executable=None, silent=False, num_procs=None):
     """
     Executes tRIBS synchronously on a separate process.
 
     Args:
         project_dir(str): Directory containing the tRIBS project file.
         project_file(str): Name of tRIBS project file.
+        num_procs(int): Number of MPI processes to launch (``mpirun -np``). Must equal the number of partitions in
+            the GRAPHFILE (.reach), one process per partition. When None, mpirun picks the count itself (one per
+            visible core), which does not match a partitioned model.
 
     Returns:
         CompletedProcess: represents the finished process.
@@ -212,9 +215,11 @@ def run_tribs(project_dir, project_file, tribs_executable=None, silent=False):
 
     mpirun, mpi_env = get_mpi_launcher()
 
-    # Command and arguments
-    # TODO should I add the num of processor here? mpirun tRIBSpar tRIBS.in
-    tribs_command = [mpirun, os.path.join(project_dir, str(tribs_executable)), project_file]
+    # Command and arguments:  mpirun -np <num_procs> tRIBSpar tRIBS.in
+    tribs_command = [mpirun]
+    if num_procs is not None:
+        tribs_command += ['-np', str(num_procs)]
+    tribs_command += [os.path.join(project_dir, str(tribs_executable)), project_file]
 
     # Run tRIBS
     print(f'\nRunning tRIBS:\n\tWith command:  {tribs_command}\n')
