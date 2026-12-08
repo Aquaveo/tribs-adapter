@@ -1865,6 +1865,12 @@ class TribsSpatialManager(ResourceSpatialManager):
                     divisions[f'{color_prefix}{i}'] =\
                         f"{COLOR_RAMPS['Default'][(i - first_division) % len(COLOR_RAMPS['Default'])]}"
         if no_data_value is not None:
+            # The raster styles put the no-data entry first in their color map, and GeoServer needs the entries in
+            # increasing order: a no-data value at or above the data (e.g. 9999) overlaps the data range and fails
+            # every tile. Such an entry goes one division below the data instead.
+            lowest = float(divisions[f'{prefix}{min_div}'])
+            if float(no_data_value) >= lowest:
+                no_data_value = round(lowest - max(abs(m), 1), value_precision)
             divisions['val_no_data'] = no_data_value
         return divisions
 
