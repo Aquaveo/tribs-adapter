@@ -93,6 +93,8 @@ def build_run_jobs_callback(condor_workflow):
             'machine_count': machine_count,
             'request_cpus': min(num_procs, CORES_PER_MACHINE),
             'should_transfer_files': 'YES',
+            # Remove a runaway job (e.g. a flood of tRIBS warnings) before it fills the disk. DiskUsage is in KiB.
+            'periodic_remove': 'DiskUsage > 10000000',
             'transfer_executable': 'TRUE',
             'when_to_transfer_output': 'ON_EXIT_OR_EVICT',
         },

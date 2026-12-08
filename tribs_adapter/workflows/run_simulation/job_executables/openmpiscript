@@ -200,7 +200,11 @@ export OMPI_MCA_btl_tcp_if_exclude="lo,$EXINT"   # exclude unused tcp network in
 
 # Run mpirun in the background and wait for it to exit
 # tribs-adapter: -np $TRIBS_NUM_PROCS (one process per partition); without it mpirun fills every hostfile slot
-mpirun -v --prefix $MPDIR ${TRIBS_NUM_PROCS:+-np $TRIBS_NUM_PROCS} -hostfile $HOSTFILE $EXECUTABLE $@ 2> >(uniq -c >&2) &
+# tribs-adapter: stderr is collapsed (uniq -c) and capped at STDERR_MAX_BYTES so a repeated tRIBS warning cannot
+#   fill the disk. awk keeps reading after the cap (head would exit and kill tRIBS with SIGPIPE).
+STDERR_MAX_BYTES=$((50 * 1024 * 1024))
+mpirun -v --prefix $MPDIR ${TRIBS_NUM_PROCS:+-np $TRIBS_NUM_PROCS} -hostfile $HOSTFILE $EXECUTABLE $@ \
+    2> >(uniq -c | awk -v max=$STDERR_MAX_BYTES '{ n += length($0) + 1 } n <= max { print; fflush() } n > max && !cut { print "openmpiscript: stderr truncated at " max " bytes"; fflush(); cut = 1 }' >&2) &
 _mpirun_pid=$!
 wait $_mpirun_pid
 _mpirun_exit=$?
