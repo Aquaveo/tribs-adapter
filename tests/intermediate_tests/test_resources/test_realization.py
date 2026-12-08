@@ -496,7 +496,7 @@ def test_realization_init_keeps_the_mesh_tribs_wrote_with_the_output(db_session,
 
     realization.init(scenario=scenario, model_root=input_file_path.parent)
 
-    meshes = [d for d in realization.linked_datasets if d.dataset_type == Dataset.DatasetTypes.TRIBS_TIN]
+    meshes = [d for d in realization.linked_datasets if d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH]
     assert [d.name for d in meshes] == ['Output Mesh']
     assert meshes[0].srid == scenario.srid
     files = sorted(f for f in meshes[0].file_collection_client.files if '__meta__' not in f)
@@ -528,7 +528,7 @@ def test_realization_init_without_an_output_mesh_keeps_the_output(
         realization.init(scenario=scenario, model_root=input_file_path.parent)
 
     assert len(realization.linked_datasets) == 7
-    assert not any(d.dataset_type == Dataset.DatasetTypes.TRIBS_TIN for d in realization.linked_datasets)
+    assert not any(d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH for d in realization.linked_datasets)
     logged = [str(c.args[0]) for c in mock_log.warning.call_args_list + mock_log.exception.call_args_list]
     assert any(message in m for m in logged)
 

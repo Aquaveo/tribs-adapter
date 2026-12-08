@@ -300,7 +300,7 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                 description=f'The mesh tRIBS wrote with the output of {self.name}.',
                 created_by=self.created_by,
                 project=project,
-                dataset_type=DatasetTypes.TRIBS_TIN,
+                dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH,
                 srid=scenario.srid,
                 link=self,
                 items=sorted(Path(mesh_dir).iterdir()),

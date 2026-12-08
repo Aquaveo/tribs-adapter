@@ -51,7 +51,7 @@ expected_datasets_salas = [
         'description': 'Qout File for Test Realization.'
     },    {
         'name': 'Output Mesh',
-        'type': DatasetTypes.TRIBS_TIN,
+        'type': DatasetTypes.TRIBS_OUTPUT_MESH,
         'description': 'The mesh tRIBS wrote with the output of Test Realization.'
     },
 ]
@@ -107,7 +107,7 @@ expected_datasets_examplebasin = [
         'description': 'Qout File for Test Realization.'
     },    {
         'name': 'Output Mesh',
-        'type': DatasetTypes.TRIBS_TIN,
+        'type': DatasetTypes.TRIBS_OUTPUT_MESH,
         'description': 'The mesh tRIBS wrote with the output of Test Realization.'
     },
 ]

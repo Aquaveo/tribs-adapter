@@ -1022,7 +1022,7 @@ class TribsSpatialManager(ResourceSpatialManager):
             tribs_adapter.resources.Dataset: The dataset with the mesh files.
         """
         from tribs_adapter.resources import Dataset
-        output_meshes = [d for d in realization.linked_datasets if d.dataset_type == DatasetTypes.TRIBS_TIN]
+        output_meshes = [d for d in realization.linked_datasets if d.dataset_type == DatasetTypes.TRIBS_OUTPUT_MESH]
         if output_meshes:
             return output_meshes[0]
         log.warning(

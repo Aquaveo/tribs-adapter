@@ -456,9 +456,13 @@ def test_create_tribs_czml_layer_for_pixel_keeps_every_variable_with_its_unit_to
 # --- output_mesh_dataset: the mesh output is drawn on ---------------------------------------------------------------
 
 def test_output_mesh_dataset_is_the_mesh_tribs_wrote_with_the_output():
-    output_mesh = mock.MagicMock(dataset_type=DatasetTypes.TRIBS_TIN)
+    output_mesh = mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH)
     realization = mock.MagicMock()
-    realization.linked_datasets = [mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF), output_mesh]
+    # a TRIBS_TIN linked to it is not its output mesh
+    realization.linked_datasets = [
+        mock.MagicMock(dataset_type=DatasetTypes.TRIBS_TIN), mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF),
+        output_mesh,
+    ]
     session = mock.MagicMock()
 
     assert TribsSpatialManager.output_mesh_dataset(realization, session) is output_mesh

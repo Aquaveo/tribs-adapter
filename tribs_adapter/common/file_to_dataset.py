@@ -372,4 +372,5 @@ VORONOI_OUTPUT_EXTENSIONS = tuple(
 
 # The mesh tRIBS writes with its output (<OUTFILENAME>.nodes, .edges, .tri, .z) and the run's _voi file: the dataset
 # a Realization keeps them in. Output is drawn on this mesh, whose node IDs are the ones the output is written with.
+# Its type is TRIBS_OUTPUT_MESH, not TRIBS_TIN, so workflows do not offer it as the mesh of a model.
 OUTPUT_MESH_DATASET_NAME = 'Output Mesh'
