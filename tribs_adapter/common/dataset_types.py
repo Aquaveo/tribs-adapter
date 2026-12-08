@@ -119,6 +119,7 @@ SpatialDatasetTypes = (
     DatasetTypes.RASTER_DISC_GEOTIFF_TIMESERIES,
     DatasetTypes.TRIBS_TIN,
     DatasetTypes.TRIBS_POINTS,
+    DatasetTypes.TRIBS_GRID_DATA,  # its rasters (land use, soil) are drawn as GeoServer layers
     DatasetTypes.TRIBS_OUT_TIME_DYNAMIC,
     DatasetTypes.TRIBS_OUT_TIME_INTEGRATED,
     DatasetTypes.TRIBS_OUT_PIXEL,

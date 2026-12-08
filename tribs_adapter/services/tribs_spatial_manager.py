@@ -1393,12 +1393,11 @@ class TribsSpatialManager(ResourceSpatialManager):
                 rpath = rpath.split('/', 2)[2]
             raster_path = os.path.join(fc.path, rpath)
             files = glob.glob(f'{raster_path}*.{ext}')
-            coverage_name = self.get_unique_item_name(dataset=dataset, variable=param)
-            layers.append(coverage_name)
-
             if len(files) == 0:
+                # No layer is made for it, so its name is not listed either
                 log.warning(f'Expected file for param "{param}", but it could not be found in dataset file collection.')
                 continue
+            layers.append(self.get_unique_item_name(dataset=dataset, variable=param))
 
             all_files.extend(files)
 

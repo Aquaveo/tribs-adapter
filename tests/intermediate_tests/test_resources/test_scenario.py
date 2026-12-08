@@ -122,6 +122,10 @@ def scenario_asserts_and_cleanup(
         assert dataset.name == expected_dataset['name']
         assert dataset.description == expected_dataset['description']
         assert dataset.dataset_type == expected_dataset['type']
+        # Spatial datasets get the scenario's srid; grid data (land use, soil) included, whose layers need it
+        assert dataset.srid == (26913 if dataset.dataset_type in Dataset.SpatialDatasetTypes else None)
+        if dataset.dataset_type == Dataset.DatasetTypes.TRIBS_GRID_DATA:
+            assert dataset.srid == 26913
         assert scenario in dataset.get_linked(of_type=Scenario)
         db_session.delete(dataset)
 

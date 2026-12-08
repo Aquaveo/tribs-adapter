@@ -686,3 +686,23 @@ def test_create_layer_for_qout_dataset_sets_a_value_layer_viz(tsm, tmp_path, fil
     assert (qstrm['name'], qstrm['label']) == ('Qstrm_m3-s', 'Streamflow')
     assert isinstance(qstrm['min'], float) and isinstance(qstrm['max'], float)
     json.dumps(viz)
+
+
+# --- grid data (.gdf) layers ----------------------------------------------------------------------------------------
+
+def test_create_layers_for_gdf_file_dataset_lists_only_the_rasters_it_finds(tsm, tmp_path, monkeypatch):
+    """A grid file can name a raster the upload does not have (CF01_2020-2022.zip lacks TF, OT and PB): no layer is
+    made for it, so its name is not listed either."""
+    (tmp_path / 'landuse.gdf').write_text('2\n34.3 -106.6 -7\nLA ../lu/la asc\nTF ../lu/tf asc\n')
+    (tmp_path / 'la.asc').write_text('')
+    dataset = mock.MagicMock()
+    dataset.file_collection_client.path = str(tmp_path)
+    monkeypatch.setattr(tsm, 'create_raster_ascii_layer', mock.MagicMock())
+    extent_and_range = ([0, 0, 1, 1], [0, 1, -9999])
+    monkeypatch.setattr(TribsSpatialManager, 'get_data_for_files', mock.MagicMock(return_value=extent_and_range))
+
+    layers, _, env_strs = tsm._create_layers_for_gdf_file_dataset(dataset, 26913)
+
+    assert layers == [tsm.get_unique_item_name(dataset=dataset, variable='LA')]
+    assert list(env_strs) == ['LA']
+    tsm.create_raster_ascii_layer.assert_called_once()
