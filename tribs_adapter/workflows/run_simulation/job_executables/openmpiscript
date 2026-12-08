@@ -84,9 +84,10 @@ elif test "${_USE_SCRATCH#*/tmp}" == "$_USE_SCRATCH"; then
     >&2 echo "WARNING: /tmp not included in MOUNT_UNDER_SCRATCH"
 fi
 
-# If MPDIR is not set, then use a default value
-if [ -z $MPDIR ]; then
-    >&2 echo "WARNING: Using default value for \$MPDIR in openmpiscript"
+# If MPDIR is not set, or has no mpirun (the fhmb-condor workers set OPENMPI_INSTALL_PATH to the
+# nonexistent /usr/lib64/openmpi), then use a default value
+if [ -z "$MPDIR" ] || [ ! -x "$MPDIR/bin/mpirun" ]; then
+    >&2 echo "WARNING: Using default value for \$MPDIR in openmpiscript (configured: '$MPDIR')"
     MPDIR=/usr  # tribs-adapter: apt openmpi-bin on the fhmb-condor workers (was /usr/lib64/openmpi)
 fi
 PATH=$MPDIR/bin:.:$PATH
@@ -199,7 +200,7 @@ export OMPI_MCA_btl_tcp_if_exclude="lo,$EXINT"   # exclude unused tcp network in
 
 # Run mpirun in the background and wait for it to exit
 # tribs-adapter: -np $TRIBS_NUM_PROCS (one process per partition); without it mpirun fills every hostfile slot
-mpirun -v --prefix $MPDIR ${TRIBS_NUM_PROCS:+-np $TRIBS_NUM_PROCS} -hostfile $HOSTFILE $EXECUTABLE $@ &
+mpirun -v --prefix $MPDIR ${TRIBS_NUM_PROCS:+-np $TRIBS_NUM_PROCS} -hostfile $HOSTFILE $EXECUTABLE $@ 2> >(uniq -c >&2) &
 _mpirun_pid=$!
 wait $_mpirun_pid
 _mpirun_exit=$?
