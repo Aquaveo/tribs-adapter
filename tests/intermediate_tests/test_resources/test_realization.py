@@ -509,26 +509,31 @@ def test_realization_init_keeps_the_mesh_tribs_wrote_with_the_output(db_session,
     db_session.commit()
 
 
-@pytest.mark.parametrize('write_output_mesh, message', [
-    (mock.MagicMock(return_value=None), 'The run wrote no mesh with salas'),
-    (mock.MagicMock(side_effect=ValueError('no .tri file')), 'Could not read the mesh tRIBS wrote with salas'),
+@pytest.mark.parametrize('target, failure, message', [
+    ('write_output_mesh', mock.MagicMock(return_value=None), 'The run wrote no mesh with salas'),
+    ('write_output_mesh', mock.MagicMock(side_effect=ValueError('no .tri file')),
+     'Could not keep the mesh tRIBS wrote with salas'),
+    ('merge_parallel_output', mock.MagicMock(side_effect=OSError('disk full')),
+     'Failed to put together the tRIBSpar output of salas'),
 ])
 def test_realization_init_without_an_output_mesh_keeps_the_output(
-    write_output_mesh, message, db_session, scenario_with_input, files_dir
+    target, failure, message, db_session, scenario_with_input, files_dir
 ):
-    """Without the mesh of the run, the output datasets are kept and drawn on the scenario mesh."""
+    """Without the mesh of the run, or when putting tRIBSpar output together fails, the output datasets are kept
+    (the output is then drawn on the scenario mesh)."""
     input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
     scenario = scenario_with_input(input_file_path)
     realization = Realization(name='Test Realization', created_by='_staff')
     db_session.add(realization)
     db_session.commit()
 
-    with mock.patch('tribs_adapter.resources.realization.write_output_mesh', write_output_mesh), \
+    with mock.patch(f'tribs_adapter.resources.realization.{target}', failure), \
          mock.patch('tribs_adapter.resources.realization.log') as mock_log:
         realization.init(scenario=scenario, model_root=input_file_path.parent)
 
-    assert len(realization.linked_datasets) == 7
-    assert not any(d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH for d in realization.linked_datasets)
+    meshes = [d for d in realization.linked_datasets if d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH]
+    assert len(realization.linked_datasets) - len(meshes) == 7
+    assert len(meshes) == (1 if target == 'merge_parallel_output' else 0)  # a serial run has nothing to merge
     logged = [str(c.args[0]) for c in mock_log.warning.call_args_list + mock_log.exception.call_args_list]
     assert any(message in m for m in logged)
 

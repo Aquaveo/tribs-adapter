@@ -482,3 +482,12 @@ def test_output_mesh_dataset_of_an_older_realization_is_the_scenario_mesh(caplog
     assert mesh is session.query.return_value.get.return_value
     session.query.return_value.get.assert_called_once_with('scenario-mesh')
     assert 'Realization r-1 has no Output Mesh dataset' in caplog.text
+
+
+def test_output_mesh_dataset_without_any_mesh_says_so():
+    realization = mock.MagicMock(id='r-1')
+    realization.linked_datasets = []
+    realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE.resource_id = None
+
+    with pytest.raises(ValueError, match='Realization r-1 has no mesh to draw its output on'):
+        TribsSpatialManager.output_mesh_dataset(realization, mock.MagicMock())

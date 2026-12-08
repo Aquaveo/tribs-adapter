@@ -1020,6 +1020,9 @@ class TribsSpatialManager(ResourceSpatialManager):
 
         Returns:
             tribs_adapter.resources.Dataset: The dataset with the mesh files.
+
+        Raises:
+            ValueError: When the realization has neither an Output Mesh nor a scenario mesh.
         """
         from tribs_adapter.resources import Dataset
         output_meshes = [d for d in realization.linked_datasets if d.dataset_type == DatasetTypes.TRIBS_OUTPUT_MESH]
@@ -1030,7 +1033,10 @@ class TribsSpatialManager(ResourceSpatialManager):
             f'whose node order may not be the one of the output.'
         )
         input_mesh = realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE
-        return session.query(Dataset).get(str(input_mesh.resource_id))
+        dataset = session.query(Dataset).get(str(input_mesh.resource_id)) if input_mesh.resource_id else None
+        if dataset is None:
+            raise ValueError(f'Realization {realization.id} has no mesh to draw its output on.')
+        return dataset
 
     @staticmethod
     def _find_voi_file(mesh_file, output_collection_path=None):

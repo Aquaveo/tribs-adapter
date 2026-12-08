@@ -62,7 +62,7 @@ def _merge_voi(parts: list[Path], target: Path):
         lines = part.read_text().splitlines()
         while lines and not lines[-1].strip():
             lines.pop()
-        if lines and lines[-1].strip() == 'END':
+        if len(lines) >= 2 and lines[-1].strip() == 'END' and lines[-2].strip() == 'END':
             lines.pop()  # the END that closes the file; each cell keeps its own
         blocks.extend(lines)
     target.write_text('\n'.join(blocks + ['END']) + '\n')
@@ -105,7 +105,8 @@ def merge_parallel_output(out_base: Path | str, hyd_base: Path | str | None = No
                     report(f'{target.name} was written by {len(parts)} partitions; keeping {parts[0].name}.')
                 shutil.copyfile(parts[0], target)
             else:
-                continue  # not a file the app reads (_area, _width, ...)
+                log.debug(f'Not merging the partitions of {target.name}: not a file the app reads.')
+                continue
             written.append(target)
     if written:
         log.info(f'Merged the tRIBSpar partitions of {len(written)} output file(s).')
@@ -165,9 +166,9 @@ def write_output_mesh(out_base: Path | str, dest_dir: Path | str) -> Path | None
     values and the edges) being node (edge) ``i``: the IDs the output is written with. The ``_voi`` file of the run
     is copied with it when there is one (merge a tRIBSpar run's first, see ``merge_parallel_output``).
 
-    A serial run's mesh is in that order already, a tRIBSpar run's (``.nodes.0`` etc.) is not: the ID of each row
-    is found from the triangles, which name their nodes and edges by ID. A node row's ID is that of the node its edge
-    (third column) starts at; an edge row's ID is that of the edge between its two nodes.
+    A serial run's mesh is in that order already and is copied as it is. A tRIBSpar run's (``.nodes.0`` etc.) is
+    not: the ID of each row is found from the triangles, which name their nodes and edges by ID. A node row's ID is
+    that of the node its edge (third column) starts at; an edge row's ID is that of the edge between its two nodes.
 
     Args:
         out_base: The OUTFILENAME of the run, as a path.
@@ -187,6 +188,14 @@ def write_output_mesh(out_base: Path | str, dest_dir: Path | str) -> Path | None
     if missing:
         raise ValueError(f'The mesh tRIBS wrote with {out_base.name} has no {", ".join(missing)} file.')
 
+    dest = Path(dest_dir) / out_base.name
+    if not any(path.name.endswith('.0') for path in files.values()):
+        # A serial run: the rows are in ID order
+        for extension, path in files.items():
+            shutil.copyfile(path, dest.with_name(dest.name + extension))
+        _copy_voi(out_base, dest)
+        return dest
+
     node_time, node_rows = _read_table(files['.nodes'])
     z_time, z_rows = _read_table(files['.z'])
     edge_time, edge_rows = _read_table(files['.edges'])
@@ -203,20 +212,18 @@ def write_output_mesh(out_base: Path | str, dest_dir: Path | str) -> Path | None
     _check_ids(node_ids, 'node', files['.nodes'])
     _check_ids(edge_ids, 'edge', files['.edges'])
 
-    in_order = node_ids == list(range(len(node_ids))) and edge_ids == list(range(len(edge_ids)))
-    log.info(
-        f'Output mesh of {out_base.name}: {len(node_rows)} nodes, '
-        f'{"already in ID order" if in_order else "rows put back in ID order"}.'
-    )
-    dest = Path(dest_dir) / out_base.name
+    log.info(f'Output mesh of {out_base.name}: the rows of its {len(node_rows)} nodes put back in ID order.')
     by_node = sorted(range(len(node_ids)), key=node_ids.__getitem__)
     by_edge = sorted(range(len(edge_ids)), key=edge_ids.__getitem__)
     _write_table(dest.with_name(dest.name + '.nodes'), node_time, [node_rows[i] for i in by_node])
     _write_table(dest.with_name(dest.name + '.z'), z_time, [z_rows[i] for i in by_node])
     _write_table(dest.with_name(dest.name + '.edges'), edge_time, [edge_rows[i] for i in by_edge])
     _write_table(dest.with_name(dest.name + '.tri'), tri_time, tri_rows)
+    _copy_voi(out_base, dest)
+    return dest
 
+
+def _copy_voi(out_base: Path, dest: Path):
     voi = out_base.with_name(out_base.name + VOI_SUFFIX)
     if voi.is_file():
         shutil.copyfile(voi, dest.with_name(dest.name + VOI_SUFFIX))
-    return dest

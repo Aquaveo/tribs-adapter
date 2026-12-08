@@ -5,7 +5,9 @@ expected_file_fields_salas = {
         # The Voronoi polygon file (_voi) is kept with the spatial variable output datasets (_00d and _00i)
         'fdps': [['salas.0000_00d', 'salas.0010_00d', 'salas.0700_00d', 'salas_voi'],
                  ['salas.0000_00i', 'salas.0700_00i', 'salas_voi'],
-                 ['salas0.pixel']],
+                 ['salas0.pixel'],
+                 # the Output Mesh: the mesh tRIBS wrote with the output and the _voi file
+                 ['salas.edges', 'salas.nodes', 'salas.tri', 'salas.z', 'salas_voi']],
         'path': 'Output/voronoi/salas',
     },
     "OUTHYDROFILENAME": {
@@ -60,7 +62,9 @@ expected_file_fields_examplebasin = {
     "OUTFILENAME": {
         'fdps': [['examplebasin.0010_00d', 'examplebasin.0000_00d', 'examplebasin_voi'],
                  ['examplebasin.0000_00i', 'examplebasin.0010_00i', 'examplebasin_voi'],
-                 ['examplebasin948.pixel', 'examplebasin72.pixel', 'examplebasin1156.pixel']],
+                 ['examplebasin948.pixel', 'examplebasin72.pixel', 'examplebasin1156.pixel'],
+                 ['examplebasin.edges', 'examplebasin.nodes', 'examplebasin.tri', 'examplebasin.z',
+                  'examplebasin_voi']],
         'path': 'Output/Fall1996/voronoi/examplebasin',
     },
     "OUTHYDROFILENAME": {

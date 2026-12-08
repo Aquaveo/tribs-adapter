@@ -59,6 +59,18 @@ def test_merge_parallel_output_keeps_a_serial_named_file_that_is_there(runs, tmp
     assert (run / 'voronoi' / 'out_voi').read_text() == 'kept\n'
 
 
+def test_merge_parallel_output_keeps_the_last_cell_of_a_voi_file_without_its_closing_end(runs, tmp_path):
+    """A partition file cut short after a cell's END (no second END) keeps that END: its cell stays a cell."""
+    run = _run_copy(runs, 'parallel', tmp_path)
+    first = run / 'voronoi' / 'out_voi.0'
+    first.write_text(first.read_text().rstrip('\n').rsplit('\n', 1)[0] + '\n')  # without the closing END
+
+    merge_parallel_output(run / 'voronoi' / 'out')
+
+    cells = tRIBSMeshViz.read_voi_file(run / 'voronoi' / 'out_voi')[0]
+    assert sorted(cells) == sorted(tRIBSMeshViz.read_voi_file(runs / 'serial' / 'voronoi' / 'out_voi')[0])
+
+
 def test_merge_parallel_output_warns_about_a_node_file_of_two_partitions(runs, tmp_path, caplog):
     run = _run_copy(runs, 'parallel', tmp_path)
     shutil.copyfile(run / 'voronoi' / 'out5.pixel.0', run / 'voronoi' / 'out5.pixel.1')
@@ -120,9 +132,23 @@ def test_write_output_mesh_refuses_a_mesh_with_a_missing_file(runs, tmp_path):
         write_output_mesh(source / 'voronoi' / 'out', tmp_path)
 
 
-def test_write_output_mesh_refuses_nodes_its_triangles_do_not_have(runs, tmp_path):
+def test_write_output_mesh_copies_a_serial_mesh_as_it_is(runs, tmp_path):
+    """A serial run's mesh is in ID order whatever its rows hold: it is not checked against its triangles."""
     source = _run_copy(runs, 'serial', tmp_path / 'run')
     nodes = source / 'voronoi' / 'out.nodes'
+    lines = nodes.read_text().splitlines()
+    x, y, _edge, boundary = lines[2].split()
+    lines[2] = f'{x} {y} 99999999 {boundary}'
+    nodes.write_text('\n'.join(lines) + '\n')
+
+    base = write_output_mesh(source / 'voronoi' / 'out', tmp_path)
+
+    assert filecmp.cmp(f'{base}.nodes', nodes, shallow=False)
+
+
+def test_write_output_mesh_refuses_tribspar_nodes_its_triangles_do_not_have(runs, tmp_path):
+    source = _run_copy(runs, 'parallel', tmp_path / 'run')
+    nodes = source / 'voronoi' / 'out.nodes.0'
     lines = nodes.read_text().splitlines()
     x, y, _edge, boundary = lines[2].split()
     lines[2] = f'{x} {y} 99999999 {boundary}'  # an edge no triangle has
