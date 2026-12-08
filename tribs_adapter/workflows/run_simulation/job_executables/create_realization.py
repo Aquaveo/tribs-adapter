@@ -14,6 +14,7 @@ import os
 from tethys_dataset_services.engines.geoserver_engine import GeoServerSpatialDatasetEngine
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tethysext.atcore.utilities import parse_url
+from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.resources import Realization
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 
@@ -86,6 +87,19 @@ def main(
     spatial_manager = TribsSpatialManager(geoserver_engine)
 
     entered_scenario = _get_entered_scenario(params, 'scenarios', available_scenarios, 'scenario')
+    # Realization.init reads scenario.srid for the spatial output datasets. Scenarios made with "New Scenario" in
+    # the app have none, so fall back to the SRID of the scenario's TIN (the mesh the output is on).
+    if not entered_scenario.srid:
+        tin_srids = [
+            d.srid for d in entered_scenario.linked_datasets
+            if d.dataset_type == DatasetTypes.TRIBS_TIN and d.srid
+        ]
+        if not tin_srids:
+            raise ValueError(
+                f'Scenario "{entered_scenario.name}" has no SRID and no linked TIN dataset with one.'
+            )
+        print(f'Scenario has no SRID; using the TIN dataset SRID {tin_srids[0]}.')
+        entered_scenario.srid = tin_srids[0]
     print(f'Entered scenario = {entered_scenario.name}:  {entered_scenario}')
     print('Creating Realization....')
 
