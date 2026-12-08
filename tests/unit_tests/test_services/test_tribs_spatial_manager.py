@@ -706,3 +706,12 @@ def test_create_layers_for_gdf_file_dataset_lists_only_the_rasters_it_finds(tsm,
     assert layers == [tsm.get_unique_item_name(dataset=dataset, variable='LA')]
     assert list(env_strs) == ['LA']
     tsm.create_raster_ascii_layer.assert_called_once()
+
+
+def test_create_layers_for_gdf_file_dataset_refuses_a_grid_file_with_none_of_its_rasters(tsm, tmp_path):
+    (tmp_path / 'landuse.gdf').write_text('1\n34.3 -106.6 -7\nTF ../lu/tf asc\n')
+    dataset = mock.MagicMock()
+    dataset.file_collection_client.path = str(tmp_path)
+
+    with pytest.raises(ValueError, match='None of the rasters landuse.gdf names'):
+        tsm._create_layers_for_gdf_file_dataset(dataset, 26913)

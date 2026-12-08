@@ -1433,6 +1433,8 @@ class TribsSpatialManager(ResourceSpatialManager):
             env_str = self.build_param_string(**color_ramp_divisions)
             env_strs[param] = env_str
 
+        if not all_files:
+            raise ValueError(f'None of the rasters {os.path.basename(gdf_file)} names is in the dataset files.')
         extent, _ = TribsSpatialManager.get_data_for_files(all_files, dataset.srid)
         return layers, extent, env_strs
 
