@@ -2,13 +2,16 @@ from __future__ import annotations
 import copy
 import datetime
 import logging
+import tempfile
 from pathlib import Path
 
 from sqlalchemy.orm import Session, object_session
 from tethysext.atcore.models.app_users import Resource
 
-from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, VORONOI_OUTPUT_EXTENSIONS
+from tribs_adapter.common.dataset_types import DatasetTypes
+from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, OUTPUT_MESH_DATASET_NAME, VORONOI_OUTPUT_EXTENSIONS
 from tribs_adapter.io.input_file import FileDatabasePath
+from tribs_adapter.io.tribs_output import merge_parallel_output, write_output_mesh
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, LinkMixin, SridAttrMixin
 
@@ -183,6 +186,13 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         session = object_session(self)
         project = scenario.project
         tribs_input = copy.deepcopy(scenario.input_file)
+        out_base = self._output_base(tribs_input, 'OUTFILENAME', model_root)
+
+        # A tRIBSpar run writes each output once per partition (<name>.0, <name>.1, ...): put them together first, in
+        # the files a serial run writes, which are the ones collected below
+        if out_base is not None:
+            merge_parallel_output(out_base, self._output_base(tribs_input, 'OUTHYDROFILENAME', model_root))
+
         for card, field in tribs_input.files(mode=tribs_input.FilesMode.OUTPUT_ONLY):
             # Get paths for the card
             existing_file_paths = tribs_input.expand_paths(card, model_root)
@@ -238,6 +248,10 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                     )
                 )
 
+        # The mesh the output is drawn on, when there is output to draw
+        if out_base is not None and self.linked_datasets:
+            self._add_output_mesh(session, project, scenario, out_base)
+
         self.input_file = tribs_input
         session.commit()
 
@@ -257,6 +271,41 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                     log.exception(
                         f'Failed to generate visualization for Dataset named "{dataset.name}" ({dataset.id}).'
                     )
+
+    @staticmethod
+    def _output_base(tribs_input, card: str, model_root: Path) -> Path | None:
+        """The base name of the output files of ``card`` (OUTFILENAME, OUTHYDROFILENAME) in ``model_root``."""
+        path = getattr(tribs_input.get_value(card), 'path', None)
+        return model_root / path if path else None
+
+    def _add_output_mesh(self, session: Session, project, scenario, out_base: Path):
+        """Keep the mesh tRIBS wrote with the output, in node ID order, and the run's _voi file in one dataset
+        linked to this Realization: the output is drawn on it (see ``TribsSpatialManager.output_mesh_dataset``)."""
+        from .dataset import Dataset
+        with tempfile.TemporaryDirectory() as mesh_dir:
+            try:
+                mesh_base = write_output_mesh(out_base, mesh_dir)
+            except ValueError:
+                log.exception(f'Could not read the mesh tRIBS wrote with {out_base.name}; output is drawn on the '
+                              f'scenario mesh instead.')
+                return
+            if mesh_base is None:
+                log.warning(
+                    f'The run wrote no mesh with {out_base.name}; output is drawn on the scenario mesh instead.'
+                )
+                return
+            Dataset.new(
+                session=session,
+                name=OUTPUT_MESH_DATASET_NAME,
+                description=f'The mesh tRIBS wrote with the output of {self.name}.',
+                created_by=self.created_by,
+                project=project,
+                dataset_type=DatasetTypes.TRIBS_TIN,
+                srid=scenario.srid,
+                link=self,
+                items=sorted(Path(mesh_dir).iterdir()),
+                organizations=self.organizations,
+            )
 
     def export(self, directory: Path | str, with_datasets: bool = True):
         """Export the input file, input datasets, and output datasets for this Realization.

@@ -309,16 +309,14 @@ class TribsSpatialManager(ResourceSpatialManager):
             self.create_feature_shapefile_layer(dataset, srid, fs, style=s, reload_config=False)
 
         elif dataset.dataset_type in GltfOutputDatasetTypes:
-            # find the tribs_tin dataset that is linked to this dataset
-            from tribs_adapter.resources import Dataset
+            # The output is drawn on the mesh of its realization (see ``output_mesh_dataset``)
             if not dataset.linked_realizations:
                 raise ValueError(
                     f'Visualizing a {dataset.dataset_type} dataset requires a linked Realization '
                     f'(dataset {dataset.id}).'
                 )
             linked_realization = dataset.linked_realizations[0]
-            output_node_file = linked_realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE
-            node_file_dataset = session.query(Dataset).get(str(output_node_file.resource_id))
+            node_file_dataset = self.output_mesh_dataset(linked_realization, session)
             # The variable table (friendly labels, display units, priority tiers) for this kind of output file, if
             # the sheet covers it (integrated _i and time-dynamic _d output).
             variable_kind = kind_for_dataset_type(dataset.dataset_type)
@@ -1008,6 +1006,33 @@ class TribsSpatialManager(ResourceSpatialManager):
         }
 
     @staticmethod
+    def output_mesh_dataset(realization, session):
+        """The mesh to draw a realization's output on: the mesh tRIBS wrote with the output (its Output Mesh dataset).
+
+        tRIBS renumbers the nodes of the mesh it reads, and the node IDs in its output are the new ones: they are rows
+        of the mesh it writes with the output, not of the scenario mesh. A realization uploaded before the Output Mesh
+        was kept falls back to the scenario mesh (INPUTDATAFILE), which is right only when that mesh is in tRIBS's
+        order already.
+
+        Args:
+            realization(tribs_adapter.resources.Realization): The realization of the output.
+            session(sqlalchemy.orm.Session): SQLAlchemy session.
+
+        Returns:
+            tribs_adapter.resources.Dataset: The dataset with the mesh files.
+        """
+        from tribs_adapter.resources import Dataset
+        output_meshes = [d for d in realization.linked_datasets if d.dataset_type == DatasetTypes.TRIBS_TIN]
+        if output_meshes:
+            return output_meshes[0]
+        log.warning(
+            f'Realization {realization.id} has no Output Mesh dataset: drawing its output on the scenario mesh, '
+            f'whose node order may not be the one of the output.'
+        )
+        input_mesh = realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE
+        return session.query(Dataset).get(str(input_mesh.resource_id))
+
+    @staticmethod
     def _find_voi_file(mesh_file, output_collection_path=None):
         """Find the tRIBS Voronoi polygon file (_voi) for a mesh.
 
@@ -1041,8 +1066,6 @@ class TribsSpatialManager(ResourceSpatialManager):
             files(list): List of files in the dataset file collection.
             srid(int): EPSG code for the mesh.
         """
-        from tribs_adapter.resources import Dataset
-
         extent = None
         origin = None
         # How each CZML layer is presented: ``[{'name': <layer name>, 'label', 'units', 'tier', 'description',
@@ -1061,8 +1084,7 @@ class TribsSpatialManager(ResourceSpatialManager):
             start_date = link.input_file.run_parameters.time_variables.STARTDATE
             run_time = link.input_file.run_parameters.time_variables.RUNTIME
             output_interval = link.input_file.run_parameters.time_variables.OPINTRVL
-            output_node_file = link.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE
-            node_file_dataset = session.query(Dataset).get(str(output_node_file.resource_id))
+            node_file_dataset = self.output_mesh_dataset(link, session)
 
             # Get *.points file from point file dataset
             node_file_fc = node_file_dataset.file_collection_client

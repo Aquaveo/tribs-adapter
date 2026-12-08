@@ -369,3 +369,7 @@ VORONOI_OUTPUT_EXTENSIONS = tuple(
     ext for ext, dataset_type in FILE_TO_DATASET['OUTFILENAME']['dataset_type'].items()
     if dataset_type in GltfOutputDatasetTypes
 )
+
+# The mesh tRIBS writes with its output (<OUTFILENAME>.nodes, .edges, .tri, .z) and the run's _voi file: the dataset
+# a Realization keeps them in. Output is drawn on this mesh, whose node IDs are the ones the output is written with.
+OUTPUT_MESH_DATASET_NAME = 'Output Mesh'
