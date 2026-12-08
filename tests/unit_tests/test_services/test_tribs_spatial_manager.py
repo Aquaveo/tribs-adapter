@@ -16,6 +16,28 @@ def _touch(path):
     return str(path)
 
 
+@pytest.mark.parametrize('no_data_value, expected', [
+    (9999.0, -2.46),  # above the data (CF01's land use rasters): one division (2.76) below 0.3
+    (0.3, -2.46),  # the lowest value itself
+    (-9999.0, -9999.0),  # below the data: kept
+])
+def test_color_ramp_divisions_put_the_no_data_entry_below_the_data(no_data_value, expected):
+    divisions = TribsSpatialManager.generate_custom_color_ramp_divisions(
+        0.3, 27.9, num_divisions=11, first_division=0, value_precision=2, no_data_value=no_data_value
+    )
+
+    values = [float(divisions[f'val{i}']) for i in range(11)]
+    assert values[0] == 0.3 and values[-1] == 27.9
+    assert divisions['val_no_data'] == expected
+    assert divisions['val_no_data'] < values[0]
+
+
+def test_color_ramp_divisions_without_a_no_data_value():
+    divisions = TribsSpatialManager.generate_custom_color_ramp_divisions(0.3, 27.9, first_division=0)
+
+    assert divisions['val_no_data'] is None
+
+
 def test_files_to_visualize_keeps_only_the_last_time_integrated_file():
     files = ['/out/salas.0240_00i', '/out/salas.0000_00i', '/out/salas.1000_00i', '/out/salas.0120_30i']
 
