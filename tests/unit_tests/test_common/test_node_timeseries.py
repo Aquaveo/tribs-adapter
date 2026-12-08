@@ -203,6 +203,29 @@ def test_basin_run_hours_reads_the_run_length_from_the_file_name():
     assert nts.basin_run_hours('basin.mrf') is None
 
 
+def test_basin_run_hours_reads_a_run_longer_than_9999_hours():
+    # tRIBS writes five digits of hours for a run of 10,000 hours or more
+    assert nts.basin_run_hours('cedar_flats25248_00.mrf') == 25248
+    assert nts.basin_run_hours('/files/hyd/salas10000_30.rft') == 10000.5
+
+
+def test_read_basin_series_keeps_the_rows_of_a_run_longer_than_9999_hours(tmp_path):
+    text = _basin_text([(9999.0, 0.2, 0.4), (10000.0, 0.1, 0.4), (10001.0, 0.05, 9999.99)])
+
+    frame, _ = nts.read_basin_series(_write(tmp_path / 'basin10000_00.mrf', text))
+
+    assert frame['Time'].tolist() == [9999.0, 10000.0]
+
+
+def test_read_basin_series_takes_the_run_length_it_is_given_over_the_file_name(tmp_path):
+    # A base name ending in a digit: the name reads as a 20,003 hour run, but the run (RUNTIME) was 3 hours
+    text = _basin_text([(1.0, 0.2, 0.4), (2.0, 0.1, 0.4), (3.0, 0.05, 0.4), (4.0, 0.01, 9999.99)])
+    path = _write(tmp_path / 'basin20003_00.mrf', text)
+
+    assert nts.read_basin_series(path)[0]['Time'].tolist() == [1.0, 2.0, 3.0, 4.0]
+    assert nts.read_basin_series(path, run_hours=3)[0]['Time'].tolist() == [1.0, 2.0, 3.0]
+
+
 def test_read_basin_series_leaves_out_the_rows_written_after_the_run(tmp_path):
     # as tRIBS ends a 3 hour run: a fading value and a filler value in the extra rows, not only zeros
     text = _basin_text([(1.0, 0.2, 0.4), (2.0, 0.1, 0.4), (3.0, 0.05, 0.4), (4.0, 0.01, 9999.99), (5.0, 0.0, 9999.99)])
