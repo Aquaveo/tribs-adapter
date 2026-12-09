@@ -1265,8 +1265,15 @@ class tRIBSMeshViz:
         geometry = self._build_voronoi_geometry()
         cell_texcoords = self._values_to_texcoords(cell_values, value_range=value_range, reverse=reverse)
         vertex_texcoords = cell_texcoords[geometry['vertex_cell']]
+        vertex_cell_ids = np.asarray(self.voronoi['ids'])[geometry['vertex_cell']]
         gltf = self._assemble_gltf(
-            positions, geometry['triangles'], normals, vertex_texcoords, color_ramp_file, binary=binary
+            positions,
+            geometry['triangles'],
+            normals,
+            vertex_texcoords,
+            color_ramp_file,
+            binary=binary,
+            cell_ids=vertex_cell_ids,
         )
         return gltf, cell_values
 
@@ -1278,6 +1285,7 @@ class tRIBSMeshViz:
         variable_data: np.ndarray,
         color_ramp_file: Path | str,  # Must be 256x256
         binary: bool = True,
+        cell_ids: np.ndarray = None,
     ) -> pygltflib.GLTF2:
         """Assemble a glTF from vertex positions, triangle indices, vertex normals and vertex texture coordinates.
 
@@ -1289,10 +1297,14 @@ class tRIBSMeshViz:
             color_ramp_file: Path to the 256x256 color ramp image.
             binary: Prepare a binary glTF (.glb): the color ramp image is stored in the binary buffer and the buffer
                 is kept binary. Otherwise the image is a base64 data URI and the buffer is converted to a data URI.
+            cell_ids: (V,) node ID of the cell each vertex belongs to, stored as the ``_CELL_ID`` vertex attribute so
+                the app can name the cell under the pointer. Stored as float32, since glTF allows unsigned ints only
+                for indices: exact for IDs up to 2**24.
         """
         assert nodes.dtype == np.float32, "Vertex positions must be float32."
         assert len(normals) == len(nodes), "Normals and vertex positions have different lengths."
         assert len(variable_data) == len(nodes), "Texture coordinates and vertex positions have different lengths."
+        assert cell_ids is None or len(cell_ids) == len(nodes), "Cell IDs and vertex positions have different lengths."
         triangles = np.ascontiguousarray(triangles, dtype=np.uint32)
         triangles_binary_blob = triangles.flatten().tobytes()
         nodes_binary_blob = np.ascontiguousarray(nodes).tobytes()
@@ -1362,6 +1374,31 @@ class tRIBSMeshViz:
             ]
 
         buffer_binary_blob = triangles_binary_blob + nodes_binary_blob + normals_binary_blob + variable_data_blob
+        mesh_atts = pygltflib.Attributes(POSITION=1, NORMAL=2, TEXCOORD_0=3)
+
+        if cell_ids is not None:
+            cell_ids = np.ascontiguousarray(cell_ids, dtype=np.float32)
+            cell_ids_blob = cell_ids.tobytes()
+            accessors.append(
+                pygltflib.Accessor(
+                    bufferView=len(buffer_views),
+                    componentType=pygltflib.FLOAT,
+                    count=len(cell_ids),
+                    type=pygltflib.SCALAR,
+                    max=[float(cell_ids.max())],
+                    min=[float(cell_ids.min())],
+                )
+            )
+            buffer_views.append(
+                pygltflib.BufferView(  # Cell IDs
+                    buffer=0,
+                    byteOffset=len(buffer_binary_blob),
+                    byteLength=len(cell_ids_blob),
+                    target=pygltflib.ARRAY_BUFFER,
+                )
+            )
+            buffer_binary_blob += cell_ids_blob
+            mesh_atts._CELL_ID = len(accessors) - 1
 
         samplers.append(pygltflib.Sampler(
             wrapS=pygltflib.CLAMP_TO_EDGE,
@@ -1393,7 +1430,6 @@ class tRIBSMeshViz:
         ))
 
         # Create Mesh
-        mesh_atts = pygltflib.Attributes(POSITION=1, NORMAL=2, TEXCOORD_0=3)
         meshes = [
             pygltflib.Mesh(
                 primitives=[
