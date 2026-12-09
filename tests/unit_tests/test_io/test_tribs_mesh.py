@@ -190,8 +190,8 @@ def test_reassign_bad_z_values(tmv_factory, caplog):
 # ----------------------------------------------------------------------------------------------------------------------
 # Voronoi cells
 # ----------------------------------------------------------------------------------------------------------------------
-def _read_gltf_accessors(gltf_file):
-    """Decode indices, positions, normals and texture coordinates of a glTF (.glb or .gltf) from tRIBSMeshViz."""
+def _load_gltf(gltf_file):
+    """Load a glTF (.glb or .gltf) from tRIBSMeshViz; returns it and a function that decodes an accessor by index."""
     import pygltflib
 
     gltf = pygltflib.GLTF2().load(str(gltf_file))
@@ -211,6 +211,12 @@ def _read_gltf_accessors(gltf_file):
         )
         return data.reshape(-1, n) if n > 1 else data
 
+    return gltf, accessor
+
+
+def _read_gltf_accessors(gltf_file):
+    """Decode indices, positions, normals and texture coordinates of a glTF (.glb or .gltf) from tRIBSMeshViz."""
+    _, accessor = _load_gltf(gltf_file)
     return accessor(0).reshape(-1, 3), accessor(1), accessor(2), accessor(3)
 
 
@@ -353,6 +359,32 @@ def test_voronoi_gltf_values_join_by_id(tmv_factory, tmp_path):
     np.testing.assert_allclose(texcoords[first_vertex, 1], cell_ids / cell_ids.max(), atol=1e-6)
     # Every active node has a value, so nothing is transparent (u == 1)
     assert not (texcoords[:, 0] == 1.0).any()
+
+
+@pytest.mark.parametrize('binary', [True, False])
+def test_voronoi_gltf_cell_ids(tmv_factory, tmp_path, binary):
+    """Every vertex carries the node ID of its cell in the _CELL_ID attribute, for the app to name the cell."""
+    tmv = tmv_factory('salas_outputs', '32613')
+    geometry = tmv._build_voronoi_geometry()
+    gltf, _ = tmv._build_voronoi_gltf(
+        geometry['positions'].astype(np.float32),
+        np.tile(np.array([0.0, 1.0, 0.0], dtype=np.float32), (len(geometry['positions']), 1)),
+        color_ramp_file=tmv.DEFAULT_COLOR_RAMP_FILE,
+        binary=binary,
+        cell_values=list(range(len(tmv.voronoi['ids']))),
+    )
+    gltf_file = tmp_path / ('mesh.glb' if binary else 'mesh.gltf')
+    gltf.save(str(gltf_file))
+
+    loaded, accessor = _load_gltf(gltf_file)
+    attributes = loaded.meshes[0].primitives[0].attributes
+    cell_ids = accessor(attributes._CELL_ID)
+
+    expected = tmv.voronoi['ids'][geometry['vertex_cell']]
+    np.testing.assert_array_equal(cell_ids, expected)
+    assert (attributes.POSITION, attributes.NORMAL, attributes.TEXCOORD_0) == (1, 2, 3)
+    if binary:  # The color ramp image follows the cell IDs in the buffer
+        assert loaded.images[0].bufferView == len(loaded.bufferViews) - 1
 
 
 def test_voronoi_gltf_missing_values_are_transparent(tmv_factory, tmp_path):
