@@ -143,6 +143,10 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         # Set the project
         session = object_session(self)
         self.project = project
+        # A scenario in no organization is hidden from every user, admins included (atcore's AppUser.can_view), so
+        # default to the project's organizations, as Dataset.new does.
+        if not self.organizations:
+            self.organizations.extend(project.organizations)
         organizations = self.organizations
 
         if input_file is None:

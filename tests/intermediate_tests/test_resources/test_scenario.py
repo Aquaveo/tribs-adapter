@@ -10,6 +10,7 @@ import pydantic
 from pytest_unordered import unordered
 from sqlalchemy.orm import object_session
 
+from tribs_adapter.app_users import TribsOrganization
 from tribs_adapter.resources import Scenario, Dataset, Project, Realization
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection
@@ -283,6 +284,42 @@ def test_scenario_init_no_input_file(db_session, project_with_fdb, recwarn):
     scenario.init(project=project_with_fdb, )
 
     assert scenario.input_file is not None
+
+
+def make_organization(db_session, name):
+    organization = TribsOrganization(name=name, license=TribsOrganization.LICENSES.STANDARD)
+    db_session.add(organization)
+    db_session.commit()
+    return organization
+
+
+def test_scenario_new_takes_project_organizations(db_session, project_with_fdb):
+    organization = make_organization(db_session, 'Project Organization')
+    project_with_fdb.organizations.append(organization)
+    db_session.commit()
+
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+
+    assert scenario.organizations == [organization]
+
+
+def test_scenario_init_keeps_own_organizations(db_session, project_with_fdb):
+    project_with_fdb.organizations.append(make_organization(db_session, 'Project Organization'))
+    own_organization = make_organization(db_session, 'Scenario Organization')
+    scenario = Scenario(name='Test Scenario', description='', created_by='_staff')
+    scenario.organizations.append(own_organization)
+    db_session.add(scenario)
+    db_session.commit()
+
+    scenario.init(project=project_with_fdb)
+
+    assert scenario.organizations == [own_organization]
 
 
 def test_scenario_init_invalid_input_file(db_session, project_with_fdb, files_dir):
