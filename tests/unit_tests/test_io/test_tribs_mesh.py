@@ -387,6 +387,27 @@ def test_voronoi_gltf_cell_ids(tmv_factory, tmp_path, binary):
         assert loaded.images[0].bufferView == len(loaded.bufferViews) - 1
 
 
+def test_gltf_refuses_cell_ids_float32_cannot_hold(tmv_factory):
+    """A cell ID above 2**24 would be stored as a different number, so the mesh is not written; 2**24 itself is."""
+    tmv = tmv_factory('salas_outputs', '32613')
+    nodes = np.zeros((3, 3), dtype=np.float32)
+
+    def assemble(cell_ids):
+        return tmv._assemble_gltf(
+            nodes,
+            np.array([[0, 1, 2]], dtype=np.uint32),
+            nodes.copy(),
+            np.zeros((3, 2), dtype=np.float32),
+            color_ramp_file=tmv.DEFAULT_COLOR_RAMP_FILE,
+            cell_ids=np.array(cell_ids),
+        )
+
+    with pytest.raises(ValueError, match='cannot be stored exactly as float32: 16777217'):
+        assemble([1, 2**24 - 1, 2**24 + 1])
+    gltf = assemble([1, 2**24 - 1, 2**24])
+    assert gltf.accessors[gltf.meshes[0].primitives[0].attributes._CELL_ID].max == [2**24]
+
+
 def test_voronoi_gltf_missing_values_are_transparent(tmv_factory, tmp_path):
     """Cells whose node ID has no row in the output file get the transparent texture coordinate."""
     output_file = os.path.join(tmp_path, 'partial.0000_00d')

@@ -1377,6 +1377,8 @@ class tRIBSMeshViz:
         mesh_atts = pygltflib.Attributes(POSITION=1, NORMAL=2, TEXCOORD_0=3)
 
         if cell_ids is not None:
+            if len(cell_ids) and np.max(cell_ids) > 2**24:
+                raise ValueError(f'Cell IDs above {2**24} cannot be stored exactly as float32: {np.max(cell_ids)}.')
             cell_ids = np.ascontiguousarray(cell_ids, dtype=np.float32)
             cell_ids_blob = cell_ids.tobytes()
             accessors.append(
