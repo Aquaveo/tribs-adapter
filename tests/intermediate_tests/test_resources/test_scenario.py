@@ -638,6 +638,24 @@ def test_scenario_link_dataset(scenario_with_input_file, dataset_with_files, rec
 
     assert dataset in scenario.linked_datasets
     assert scenario.input_file.get_value('INPUTDATAFILE').resource_id == dataset.id
+    assert scenario.srid == 32613  # an existing SRID is kept
+
+
+def test_scenario_link_tin_sets_missing_srid(db_session, project_with_fdb, dataset_with_files, recwarn):
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+    assert scenario.srid is None
+
+    scenario.link_dataset(dataset_with_files, 'INPUTDATAFILE')
+    db_session.commit()
+    db_session.refresh(scenario)
+
+    assert scenario.srid == 26913
 
 
 def test_scenario_link_dataset_different_projects(scenario_with_project, minimal_dataset, recwarn):

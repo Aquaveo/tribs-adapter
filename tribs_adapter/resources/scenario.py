@@ -298,6 +298,10 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         if dataset.project.id != self.project.id:
             raise ValueError('Dataset must belong to the same Project as the Scenario.')
         self.add_link(dataset)
+        # Scenarios made with "New Scenario" start without an SRID. Take it from their TIN, the mesh the
+        # simulation output is on.
+        if not self.srid and dataset.dataset_type == DatasetTypes.TRIBS_TIN and dataset.srid:
+            self.srid = dataset.srid
         fdp = FileDatabasePath(
             resource_id=str(dataset.id),
             file_collection_id=str(dataset.file_collection.id),
