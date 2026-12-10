@@ -260,7 +260,7 @@ FILE_TO_DATASET = {
             "card:OUTHYDROEXTENSION": "Basin Averaged Hydrograph File",
             ".cntrl": "Control File",
             ".rft": "Hydrograph Runoff Types File",
-            ".qout": "Streamflow at Outlet",
+            ".qout": "Streamflow",
             "mrf": "Basin Averaged Hydrograph File",
         },
         "dataset_type": {
