@@ -658,6 +658,41 @@ def test_scenario_link_tin_sets_missing_srid(db_session, project_with_fdb, datas
     assert scenario.srid == 26913
 
 
+def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, files_dir, recwarn):
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+    points = Dataset.new(
+        session=db_session,
+        name='Points',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+        dataset_type=Dataset.DatasetTypes.TRIBS_POINTS,
+        srid=26913,
+        items=(files_dir / 'datasets' / 'mesh').glob('salas.*'),
+    )
+
+    scenario.link_dataset(points, 'POINTFILENAME')
+    db_session.commit()
+
+    assert scenario.srid is None
+
+
+def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
+    scenario = scenario_with_input_file  # SRID 32613; the TIN has 26913
+
+    with caplog.at_level('WARNING', logger='tribs_adapter.resources.scenario'):
+        scenario.link_dataset(dataset_with_files, 'INPUTDATAFILE')
+
+    assert scenario.srid == 32613
+    assert 'has SRID 32613 but its TIN' in caplog.text
+
+
 def test_scenario_link_dataset_different_projects(scenario_with_project, minimal_dataset, recwarn):
     scenario = scenario_with_project
     session = object_session(scenario)
