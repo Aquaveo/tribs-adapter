@@ -224,6 +224,15 @@ def main(
     if entered_scenario:
         entered_scenario.export(tf_files_dir)
 
+        # GRAPHFILE is a bare path with no dataset link, so export() does not copy it. Copy the METIS .reach file
+        # to where GRAPHFILE points; tRIBS does not check that the file opened and aborts on a missing one.
+        pp_client = resource_db_session.query(Dataset).get(pp_dataset_id).file_collection_client
+        mesh_dir = os.path.join(tf_files_dir, 'Output', 'Mesh')
+        os.makedirs(mesh_dir, exist_ok=True)
+        for file in pp_client.files:
+            if file.endswith('.reach'):
+                pp_client.export_item(item=file, target=mesh_dir)
+
         # Make the output directories if they don't exist
         if not os.path.exists(os.path.join(tf_files_dir, 'Output')):
             os.mkdir(os.path.join(tf_files_dir, 'Output'))
