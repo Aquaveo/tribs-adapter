@@ -233,6 +233,11 @@ def main(
             if file.endswith('.reach'):
                 pp_client.export_item(item=file, target=mesh_dir)
 
+        # The run job expects tRIBS.in; imported scenarios keep their original input file name
+        exported_name = entered_scenario.input_file.file_name or 'tRIBS.in'
+        if exported_name != 'tRIBS.in':
+            os.replace(os.path.join(tf_files_dir, exported_name), os.path.join(tf_files_dir, 'tRIBS.in'))
+
         # Make the output directories if they don't exist
         if not os.path.exists(os.path.join(tf_files_dir, 'Output')):
             os.mkdir(os.path.join(tf_files_dir, 'Output'))
