@@ -81,12 +81,8 @@ def build_run_jobs_callback(condor_workflow):
             'executable': 'openmpiscript',
             'arguments': ['tRIBSpar', 'tRIBS.in'],
             'transfer_input_files': [
-                '../assemble_files/tRIBS/Input',
-                '../assemble_files/tRIBS/Output',
-                '../assemble_files/tRIBS/Rain',
-                '../assemble_files/tRIBS/Weather',
-                '../assemble_files/tRIBS/tRIBS.in',
-                '../assemble_files/tRIBS/tRIBSpar',
+                # trailing slash: everything assemble_files wrote, incl. top-level .gdf files
+                '../assemble_files/tRIBS/',
             ],
             'transfer_output_files': ['Output'],
             'environment': f'{condor_env};TRIBS_NUM_PROCS={num_procs}',
