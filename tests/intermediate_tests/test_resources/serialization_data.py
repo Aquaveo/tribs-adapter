@@ -338,11 +338,11 @@ serialized_project = {
             'attributes': {},
             'created_by': '_staff',
             'date_created': '0000-00-00T00:00:00+00:00',
-            'description': 'Streamflow at Outlet for Salas Run 10-20-30.',
+            'description': 'Streamflow for Salas Run 10-20-30.',
             'display_type_plural': 'Datasets',
             'display_type_singular': 'Dataset',
             'locked': False,
-            'name': 'Streamflow at Outlet',
+            'name': 'Streamflow',
             'organizations': [],
             'public': False,
             'slug': 'datasets',
@@ -1175,7 +1175,7 @@ serialized_project = {
                             'name': 'Hydrograph Runoff Types File'
                         }, {
                             'id': '00000000-0000-0000-0000-000000000000',
-                            'name': 'Streamflow at Outlet'
+                            'name': 'Streamflow'
                         }, {
                             'id': '00000000-0000-0000-0000-000000000000',
                             'name': 'Time-Dynamic Variable Output'
