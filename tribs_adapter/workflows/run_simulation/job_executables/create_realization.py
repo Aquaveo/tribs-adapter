@@ -1,24 +1,22 @@
 #!/opt/tethys-python
 """
 ********************************************************************************
-* Name: run_tribs.py
+* Name: create_realization.py
 * Author: nswain
 * Created On: December 28, 2023
 * Copyright: (c) Aquaveo 2023
 ********************************************************************************
+Creates the Realization from the output of the run_tribs job (tRIBSpar run under openmpiscript in the parallel
+universe), which transfers its Output/ folder into this job's working directory.
 """
-import datetime
-import fnmatch
 import os
-import shutil
-from subprocess import SubprocessError
 
 from tethys_dataset_services.engines.geoserver_engine import GeoServerSpatialDatasetEngine
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tethysext.atcore.utilities import parse_url
+from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.resources import Realization
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
-from tribs_adapter.workflows.utilities import run_tribs
 
 
 @workflow_step_job
@@ -55,47 +53,20 @@ def main(
         return entered_scenario
 
     # ==================================================================================================================
-    print("\n\nRun tRIBS workflow...\n\n")
+    print("\n\nCreate Realization from tRIBS output...\n\n")
 
-    # 1 - Set up project dir
-    print('Setting up project directory...\n')
-    project_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'tribs_files')
-    if not os.path.isdir(project_dir):
-        print(f'Created project directory {project_dir}\n')
-        os.makedirs(project_dir)
+    # 1 - Model root is the job's working directory: transfer_input_files drops the run_tribs job's Output/ here,
+    #     matching the Output/... paths of the output cards in the scenario's input file.
+    project_dir = os.getcwd()
+    output_dir = os.path.join(project_dir, 'Output')
+    if not os.path.isdir(output_dir):
+        raise FileNotFoundError(f'Output/ was not transferred from the run_tribs job into {project_dir}.')
+    print('tRIBS output files:')
+    for root, _, files in os.walk(output_dir):
+        for f in sorted(files):
+            print(f'    {os.path.relpath(os.path.join(root, f), project_dir)}')
 
-    # 2 - Extract tRIBS archive, from transfer_input_files
-    found_in = False
-    shutil.copy2('tRIBSpar', project_dir)
-    tribs_input_file = 'tRIBS.in'  # Default input filename
-    if os.path.exists(os.path.join(project_dir, 'tRIBS.in')):
-        found_in = True
-    print('Extracting tRIBS model files for processing...\n')
-    shutil.unpack_archive('tRIBS.zip', project_dir, 'zip')
-    print("After unzipping, project directory contains:")
-    for root, _, files in os.walk('.'):
-        level = root.replace(project_dir, '').count(os.sep)
-        indent = ' ' * 4 * (level)
-        print(f'{indent}{os.path.basename(root)}/')
-        subindent = ' ' * 4 * (level + 1)
-        for f in files:
-            print(f'{subindent}{f}')
-            if fnmatch.fnmatch(f, "*.in") and not found_in:
-                # Use the .in file found (without path)
-                tribs_input_file = f
-                found_in = True
-
-    # 3 - Run tRIBS on the project
-    run_start = datetime.datetime.now()
-    print(f'Initializing for running tRIBS at {run_start}')
-    p = run_tribs(project_dir, tribs_input_file, tribs_executable='tRIBSpar')  # TODO run tribspar here
-    if p.returncode != 0:
-        raise SubprocessError(f"Error running tRIBS.  Returned non-zero exit status {p.returncode}.\n{p.stderr}")
-    run_end = datetime.datetime.now()
-    print(f'Completed at {run_end}')
-    print(f'Run duration:  {run_end - run_start}\n')
-
-    # 4 - Create Realization  # TODO put in post_process
+    # 2 - Create Realization
     # Get the entered scenario
     print('\nGetting Scenario to add Realization...\n')
     scenario_step = workflow.get_step_by_name("Select a Scenario")
@@ -116,6 +87,19 @@ def main(
     spatial_manager = TribsSpatialManager(geoserver_engine)
 
     entered_scenario = _get_entered_scenario(params, 'scenarios', available_scenarios, 'scenario')
+    # Realization.init reads scenario.srid for the spatial output datasets. Scenarios made with "New Scenario" in
+    # the app have none, so fall back to the SRID of the scenario's TIN (the mesh the output is on).
+    if not entered_scenario.srid:
+        tin_srids = [
+            d.srid for d in entered_scenario.linked_datasets
+            if d.dataset_type == DatasetTypes.TRIBS_TIN and d.srid
+        ]
+        if not tin_srids:
+            raise ValueError(
+                f'Scenario "{entered_scenario.name}" has no SRID and no linked TIN dataset with one.'
+            )
+        print(f'Scenario has no SRID; using the TIN dataset SRID {tin_srids[0]}.')
+        entered_scenario.srid = tin_srids[0]
     print(f'Entered scenario = {entered_scenario.name}:  {entered_scenario}')
     print('Creating Realization....')
 
@@ -135,4 +119,4 @@ def main(
 
     print(f'Realization created for workflow {workflow.name}, scenario {entered_scenario.name}.')
 
-    print('\n\nScript run_tribs completed with normal execution.\n\n')
+    print('\n\nScript create_realization completed with normal execution.\n\n')
