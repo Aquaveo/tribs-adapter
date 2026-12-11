@@ -11,12 +11,11 @@ import os
 import re
 import shutil
 import tempfile
-from datetime import datetime
-import pandas as pd
 
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tribs_adapter.io.input_file import FileDatabasePathCollection
 from tribs_adapter.resources import Dataset
+from tribs_adapter.workflows.run_simulation.run_period import DATE_FORMAT, resolve_run_period, station_data_period
 from tribs_adapter.workflows.utilities import safe_str
 
 
@@ -89,69 +88,26 @@ def main(
                         f.write(filedata)
 
     def _update_scenario_startdate_and_runtime(session, scenario):
-        """Updates the STARTDATE and RUNTIME parameter in the scenario input file
-        based on the start/end date of GAUGESTATIONS and HYDROMETSTATIONS datasets.
+        """Checks the scenario's STARTDATE and RUNTIME against its rain and weather data (GAUGESTATIONS and
+        HYDROMETSTATIONS) and changes them only where the data does not cover them (see ``resolve_run_period``).
 
         Args:
             scenario (Scenario): The scenario to update.
         """
-        def _read_startdate_and_enddate(card):
-            """Reads the start date and end date from the given card's mdf files.
+        data_start, data_end = station_data_period(session, scenario)
+        print(f'Rain and weather data: {data_start:{DATE_FORMAT}} to {data_end:{DATE_FORMAT}}')
 
-            Args:
-                card (str): The card name to read from.
-
-            Returns:
-                set(datetime, datetime): The start date and end date of the given card's mdf files.
-            """
-
-            data = scenario.input_file.get_value(card)
-            dataset = session.query(Dataset).get(data.resource_id)
-            if not dataset:
-                return None
-
-            client = dataset.file_collection_client
-            startdate, enddate = None, None
-            for file in client.files:
-                # Read the mdf files to get the start date
-                if file.endswith('.mdf'):
-                    df = pd.read_csv(os.path.join(client.path, file), delim_whitespace=True)
-                    first_date = datetime(df['Y'][0], df['M'][0], df['D'][0], df['H'][0])
-                    lastrow_idx = df.shape[0] - 1
-                    last_date = datetime(
-                        df['Y'][lastrow_idx], df['M'][lastrow_idx], df['D'][lastrow_idx], df['H'][lastrow_idx]
-                    )
-                    if startdate is None:
-                        startdate = first_date
-                    elif first_date != startdate:
-                        raise ValueError(f"ERROR: Inconsistent start dates found within the {card} dataset files.")
-                    if enddate is None:
-                        enddate = last_date
-                    elif last_date != enddate:
-                        raise ValueError(f"ERROR: Inconsistent end dates found within the {card} dataset files.")
-
-            if not startdate:
-                raise ValueError(f"ERROR: Could not determine start date from {card} dataset files.")
-
-            if not enddate:
-                raise ValueError(f"ERROR: Could not determine end date from {card} dataset files.")
-
-            return startdate, enddate
-
-        rain_startdate, rain_enddate = _read_startdate_and_enddate('GAUGESTATIONS')
-        weather_startdate, weather_enddate = _read_startdate_and_enddate('HYDROMETSTATIONS')
-
-        if rain_startdate != weather_startdate:
-            raise ValueError("ERROR: Start dates for precipitation and weather datasets do not match.")
-
-        scenario.input_file = scenario.input_file.set_value('STARTDATE', rain_startdate)
-
-        rain_duration = (rain_enddate - rain_startdate).total_seconds() / 3600
-        weather_duration = (weather_enddate - weather_startdate).total_seconds() / 3600
+        startdate = scenario.input_file.get_value('STARTDATE')
         runtime = scenario.input_file.get_value('RUNTIME')
-        runtime = min(rain_duration, weather_duration, runtime)
-        scenario.input_file = scenario.input_file.set_value('RUNTIME', runtime)
+        period = resolve_run_period(startdate, runtime, data_start, data_end)
+        for note in period.notes:
+            print(f'WARNING: {note}')
 
+        # A scenario the data covers is left as it is
+        if period.startdate == startdate and period.runtime == runtime:
+            return
+        scenario.input_file = scenario.input_file.set_value('STARTDATE', period.startdate)
+        scenario.input_file = scenario.input_file.set_value('RUNTIME', period.runtime)
         session.commit()
 
     def _update_scenario_parallel_settings(session, scenario, pp_dataset_id):
