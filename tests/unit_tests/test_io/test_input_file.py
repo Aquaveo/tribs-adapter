@@ -463,7 +463,7 @@ def test_tRIBSInput_get_value_custom_default(input_file, card, input_files_dir):
 
 
 @pytest.mark.parametrize(("card,expected_extensions"), [
-    ('INPUTDATAFILE', ['.edges', '.nodes', '.tri', '.z', '_area', '_reach', '_voi', '_width']),
+    ('INPUTDATAFILE', ['.edges', '.nodes', '.points', '.tri', '.z', '_area', '_reach', '.reach', '_voi', '_width']),
     ('RAINFILE', ['txt']),
 ])
 def test_tRIBSInput_get_expected_file_extensions(card, expected_extensions, input_files_dir):
@@ -509,6 +509,20 @@ def test_tRIBSInput_expand_paths(input_file, card, relative_paths, files_dir):
 
     expected_paths = [model_root / r for r in relative_paths]
     assert ret == unordered(expected_paths)
+
+
+def test_tRIBSInput_expand_paths_keeps_the_points_and_reach_files_with_the_tin(files_dir, tmp_path):
+    # An uploaded mesh: run_metis needs the .points file, and the .reach file gives the TIN's reach count.
+    t = tRIBSInput.from_input_file(files_dir / 'models' / 'salas' / 'salas.in')
+    mesh_dir = tmp_path / 'Output' / 'voronoi'
+    mesh_dir.mkdir(parents=True)
+    names = ['salas.edges', 'salas.nodes', 'salas.points', 'salas.tri', 'salas.z', 'salas_flow_3nodes.reach']
+    for name in names:
+        (mesh_dir / name).write_text('')
+
+    ret = t.expand_paths('INPUTDATAFILE', tmp_path)
+
+    assert ret == unordered([mesh_dir / name for name in names])
 
 
 def test_tRIBSInput_expand_paths_invalid_card(files_dir):
