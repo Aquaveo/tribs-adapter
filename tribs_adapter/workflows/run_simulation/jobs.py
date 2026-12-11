@@ -91,8 +91,8 @@ def build_run_jobs_callback(condor_workflow):
             'should_transfer_files': 'YES',
             # Remove a runaway job before it fills the disk (e.g. a flood of tRIBS warnings) or the memory of the
             # execute host (Condor does not enforce request_memory here). DiskUsage and ResidentSetSize are in KiB:
-            # ~10 GB of scratch disk, ~14 GB of RAM across the job's processes.
-            'periodic_remove': 'DiskUsage > 10000000 || ResidentSetSize > 14000000',
+            # ~10 GB of scratch disk, ~8 GB of RAM across the job's processes.
+            'periodic_remove': 'DiskUsage > 10000000 || ResidentSetSize > 8000000',
             'transfer_executable': 'TRUE',
             'when_to_transfer_output': 'ON_EXIT_OR_EVICT',
         },
