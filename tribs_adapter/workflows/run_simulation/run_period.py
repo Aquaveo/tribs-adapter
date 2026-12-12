@@ -57,19 +57,18 @@ def read_mdf_period(path: Path | str) -> tuple[datetime, datetime]:
 
 
 def station_data_period(session, scenario) -> tuple[datetime, datetime]:
-    """The period the scenario's rain and weather data both cover: the start they share and the earlier end.
+    """The period all of the scenario's rain and weather .mdf files cover: the latest start and the earliest end.
 
     Args:
         session: Session of the database the scenario's datasets are in.
         scenario: The scenario, with GAUGESTATIONS and HYDROMETSTATIONS datasets of .mdf files.
 
     Raises:
-        ValueError: When a dataset is missing or has no .mdf file, its .mdf files start or end at different times, or
-            the rain and weather data start at different times.
+        ValueError: When a dataset is missing or has no .mdf file, or the files have no time in common.
     """
     from tribs_adapter.resources import Dataset
 
-    periods = {}
+    starts, ends = [], []
     for card in STATION_CARDS:
         value = scenario.input_file.get_value(card)
         dataset = session.query(Dataset).get(value.resource_id) if getattr(value, 'resource_id', None) else None
@@ -80,19 +79,16 @@ def station_data_period(session, scenario) -> tuple[datetime, datetime]:
         file_periods = {read_mdf_period(os.path.join(client.path, f)) for f in client.files if f.endswith('.mdf')}
         if not file_periods:
             raise ValueError(f'The {card} dataset of scenario "{scenario.name}" has no .mdf file.')
-        if len({start for start, _ in file_periods}) > 1:
-            raise ValueError(f'The .mdf files of the {card} dataset start at different times.')
-        if len({end for _, end in file_periods}) > 1:
-            raise ValueError(f'The .mdf files of the {card} dataset end at different times.')
-        periods[card] = file_periods.pop()
+        starts.extend(s for s, _ in file_periods)
+        ends.extend(e for _, e in file_periods)
 
-    (rain_start, rain_end), (weather_start, weather_end) = (periods[card] for card in STATION_CARDS)
-    if rain_start != weather_start:
+    start, end = max(starts), min(ends)
+    if start >= end:
         raise ValueError(
-            f'The rain data starts at {rain_start:{DATE_FORMAT}} but the weather data starts at '
-            f'{weather_start:{DATE_FORMAT}}: they must start at the same time.'
+            f'The rain and weather data have no time in common: the latest start, {start:{DATE_FORMAT}}, '
+            f'is not before the earliest end, {end:{DATE_FORMAT}}.'
         )
-    return rain_start, min(rain_end, weather_end)
+    return start, end
 
 
 def resolve_run_period(

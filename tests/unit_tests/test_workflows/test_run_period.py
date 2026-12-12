@@ -138,21 +138,22 @@ def test_station_data_period_is_the_shared_start_and_the_earlier_end(tmp_path):
     assert station_data_period(session, scenario) == (DATA_START, DATA_START + timedelta(hours=49))
 
 
-def test_station_data_period_refuses_rain_and_weather_data_that_start_at_different_times(tmp_path):
+def test_station_data_period_is_the_latest_start_and_the_earliest_end_of_all_files(tmp_path):
     session, scenario = _scenario_with_station_data(
-        tmp_path, {'rain.mdf': (DATA_START, 10)}, {'weather.mdf': (DATA_START + timedelta(hours=1), 10)}
+        tmp_path,
+        {'a.mdf': (DATA_START, 100), 'b.mdf': (DATA_START + timedelta(hours=2), 100)},
+        {'weather.mdf': (DATA_START + timedelta(hours=1), 50)},
     )
 
-    with pytest.raises(ValueError, match='must start at the same time'):
-        station_data_period(session, scenario)
+    assert station_data_period(session, scenario) == (DATA_START + timedelta(hours=2), DATA_START + timedelta(hours=50))
 
 
-def test_station_data_period_refuses_files_of_one_dataset_that_end_at_different_times(tmp_path):
+def test_station_data_period_refuses_data_with_no_time_in_common(tmp_path):
     session, scenario = _scenario_with_station_data(
-        tmp_path, {'a.mdf': (DATA_START, 10), 'b.mdf': (DATA_START, 11)}, {'weather.mdf': (DATA_START, 10)}
+        tmp_path, {'rain.mdf': (DATA_START, 10)}, {'weather.mdf': (DATA_START + timedelta(hours=20), 10)}
     )
 
-    with pytest.raises(ValueError, match='GAUGESTATIONS dataset end at different times'):
+    with pytest.raises(ValueError, match='no time in common'):
         station_data_period(session, scenario)
 
 
