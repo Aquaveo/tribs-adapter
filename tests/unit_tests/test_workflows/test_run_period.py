@@ -29,15 +29,9 @@ def test_resolve_keeps_a_startdate_the_data_covers():
     assert period == RunPeriod(startdate=datetime(2020, 1, 1), runtime=25248.0, notes=())
 
 
-def test_resolve_moves_a_startdate_before_the_data_to_the_data_start_with_a_note():
-    period = resolve_run_period(datetime(1970, 6, 1), 100.0, DATA_START, DATA_END)
-
-    assert period.startdate == DATA_START
-    assert period.runtime == 100.0
-    assert period.notes == (
-        'STARTDATE 06/01/1970 00:00 is before the rain and weather data, which start at 01/01/1979 13:00. '
-        'The run starts at 01/01/1979 13:00.',
-    )
+def test_resolve_refuses_a_startdate_before_the_data():
+    with pytest.raises(ValueError, match='STARTDATE 06/01/1970 00:00 is before the rain and weather data'):
+        resolve_run_period(datetime(1970, 6, 1), 100.0, DATA_START, DATA_END)
 
 
 def test_resolve_starts_with_the_data_when_startdate_is_not_set():
@@ -65,12 +59,6 @@ def test_resolve_keeps_a_runtime_that_ends_exactly_at_the_end_of_the_data():
 
     assert period.runtime == 444.0
     assert period.notes == ()
-
-
-def test_resolve_moves_startdate_and_shortens_runtime_together():
-    period = resolve_run_period(datetime(1970, 1, 1), 10.0, DATA_START, DATA_START + timedelta(hours=4))
-
-    assert (period.startdate, period.runtime, len(period.notes)) == (DATA_START, 4.0, 2)
 
 
 @pytest.mark.parametrize('startdate', [DATA_END, DATA_END + timedelta(days=1)])

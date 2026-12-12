@@ -2,9 +2,9 @@
 The period a Run Simulation run covers: the scenario's STARTDATE and RUNTIME checked against its rain and weather data.
 
 A scenario's rain (GAUGESTATIONS) and weather (HYDROMETSTATIONS) data can cover more than the period the model runs,
-e.g. a record from 1979 for a model of 2020-2022, so STARTDATE is kept when the data covers it. It is moved only when
-there is no data for it, and RUNTIME is shortened only when it runs past the end of the data. Each change comes with a
-note, written for the user, saying what was changed and why.
+e.g. a record from 1979 for a model of 2020-2022, so STARTDATE is kept when the data covers it. A STARTDATE before the
+data is refused, one that is not set starts the run with the data, and RUNTIME is shortened only when it runs past the
+end of the data. Each change comes with a note, written for the user, saying what was changed and why.
 """
 import os
 from dataclasses import dataclass
@@ -96,8 +96,8 @@ def resolve_run_period(
 ) -> RunPeriod:
     """The STARTDATE and RUNTIME a run uses, given the scenario's values and the period its data covers.
 
-    STARTDATE is kept when the data covers it; when it is not set or is before the data, the run starts with the
-    data. RUNTIME is kept unless it runs past the end of the data, where it is shortened to end there.
+    STARTDATE is kept when the data covers it; when it is not set, the run starts with the data. RUNTIME is kept
+    unless it runs past the end of the data, where it is shortened to end there.
 
     Args:
         startdate: The scenario's STARTDATE, or None when it is not set.
@@ -106,7 +106,8 @@ def resolve_run_period(
         data_end: The last time of the rain and weather data.
 
     Raises:
-        ValueError: When the run would start at or after the end of the data, leaving nothing to run.
+        ValueError: When STARTDATE is before the data, or the run would start at or after the end of the data,
+            leaving nothing to run.
     """
     notes = []
     start = startdate
@@ -117,10 +118,9 @@ def resolve_run_period(
             f'{data_start:{DATE_FORMAT}}.'
         )
     elif start < data_start:
-        start = data_start
-        notes.append(
+        raise ValueError(
             f'STARTDATE {startdate:{DATE_FORMAT}} is before the rain and weather data, which start at '
-            f'{data_start:{DATE_FORMAT}}. The run starts at {data_start:{DATE_FORMAT}}.'
+            f'{data_start:{DATE_FORMAT}}. Set STARTDATE to {data_start:{DATE_FORMAT}} or later.'
         )
 
     if start >= data_end:
