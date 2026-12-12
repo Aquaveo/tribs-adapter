@@ -171,7 +171,7 @@ def get_mpi_launcher():
     Condor jobs run with a minimal environment (often without a usable PATH), so ``mpirun`` is looked up on the PATH
     first and then next to the Python interpreter running the job (an MPI runtime installed in the same conda
     environment). The ``lib`` directory of that runtime is added to ``LD_LIBRARY_PATH`` so that tRIBSpar, which is
-    dynamically linked against ``libmpi.so.40`` and ``libmpi_cxx.so.40`` without an rpath, can find the libraries.
+    dynamically linked against ``libmpi.so.40`` without an rpath, can find the library.
 
     Returns:
         Tuple of the path to ``mpirun`` and the environment dictionary for the subprocess.
