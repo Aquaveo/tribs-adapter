@@ -1,3 +1,5 @@
+import math
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,12 +12,28 @@ from tribs_adapter.workflows.utilities import get_mpi_launcher, run_tribs
 SALAS_V6 = Path(__file__).parents[1] / 'files' / 'models' / 'salas_v6'
 
 
+def _skip_unless_ci(reason):
+    """Skip a test that cannot run here, except in CI, where the binaries and an MPI runtime must be present."""
+    if os.environ.get('CI'):
+        pytest.fail(f'{reason}. CI must be able to run the bundled tRIBS binaries.')
+    pytest.skip(reason)
+
+
+def _mpi_environment():
+    """The environment to run tRIBSpar in; skips (fails in CI) when no MPI runtime is installed."""
+    try:
+        _, env = get_mpi_launcher()
+    except FileNotFoundError:
+        _skip_unless_ci('mpirun (OpenMPI) not found')
+    return env
+
+
 def test_tribs_version():
     """Test that tRIBS executable exists and returns version information."""
     # Get the path to the tRIBS executable
     tribs_executable = get_tribs_path(parallel=False)
     if not tribs_executable.exists():
-        pytest.skip(f"tRIBS executable not found at {tribs_executable}")
+        _skip_unless_ci(f"tRIBS executable not found at {tribs_executable}")
 
     # Run tRIBS without arguments to get version information
     try:
@@ -43,13 +61,10 @@ def test_tribspar_version():
     # Get the path to the tRIBSpar executable
     tribspar_executable = get_tribs_path(parallel=True)
     if not tribspar_executable.exists():
-        pytest.skip(f"tRIBSpar executable not found at {tribspar_executable}")
+        _skip_unless_ci(f"tRIBSpar executable not found at {tribspar_executable}")
 
     # tRIBSpar needs OpenMPI's libmpi.so.40, which may not be on the loader's default path (a conda environment).
-    try:
-        _, env = get_mpi_launcher()
-    except FileNotFoundError:
-        pytest.skip('mpirun (OpenMPI) not found')
+    env = _mpi_environment()
 
     # Run tRIBSpar without arguments to get version information
     try:
@@ -74,10 +89,7 @@ def test_tribspar_version():
 
 def test_tribspar_runs_a_v6_model_on_two_processes(tmp_path, monkeypatch):
     """The bundled tRIBSpar runs a tRIBS 6 model to the end under ``mpirun -np 2``, partitioning the mesh itself."""
-    try:
-        get_mpi_launcher()
-    except FileNotFoundError:
-        pytest.skip('mpirun not found')
+    _mpi_environment()
     model_dir = tmp_path / 'salas_v6'
     shutil.copytree(SALAS_V6, model_dir)
     (model_dir / 'Output' / 'voronoi').mkdir(parents=True)
@@ -93,6 +105,8 @@ def test_tribspar_runs_a_v6_model_on_two_processes(tmp_path, monkeypatch):
     assert 'Simulation completed' in output, output[-2000:]
     outlet = (model_dir / 'Output' / 'voronoi' / 'salas_Outlet.qout').read_text().splitlines()
     assert outlet[0] == 'Time_hr,Qstrm_m3_s,Hlev_m'
-    assert float(outlet[-1].split(',')[0]) == pytest.approx(12.0)
+    rows = [[float(value) for value in line.split(',')] for line in outlet[1:]]
+    assert rows[-1][0] == pytest.approx(12.0)
+    assert all(math.isfinite(value) for row in rows for value in row)
     # tRIBS 6 writes one set of files for all processes: no per-process ".0" / ".1" copies.
     assert not list((model_dir / 'Output' / 'voronoi').glob('*.[0-9]'))
