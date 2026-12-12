@@ -60,5 +60,5 @@ To update the binaries:
 The tRIBS model source code is released under the MIT License. See the LICENSE file in this module for more information.
 
 The binaries also contain METIS and GKlib (Copyright Regents of the University of Minnesota), which are
-released under the Apache License 2.0. Their source and licence files are in the tRIBS repository under
-`src/metis_builds`.
+released under the Apache License 2.0. See `LICENSE-METIS.txt` in this module. Their source is in the tRIBS
+repository under `src/metis_builds`.

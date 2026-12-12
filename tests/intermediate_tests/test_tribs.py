@@ -98,7 +98,9 @@ def test_tribspar_runs_a_v6_model_on_two_processes(tmp_path, monkeypatch):
     monkeypatch.setenv('OMPI_ALLOW_RUN_AS_ROOT_CONFIRM', '1')
     monkeypatch.setenv('OMPI_MCA_rmaps_base_oversubscribe', '1')
 
-    result = run_tribs(str(model_dir), 'salas.in', tribs_executable=get_tribs_path(parallel=True), num_procs=2)
+    result = run_tribs(
+        str(model_dir), 'salas.in', tribs_executable=get_tribs_path(parallel=True), num_procs=2, timeout=300
+    )
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output[-2000:]
