@@ -48,6 +48,7 @@ class DatasetTypes(StrEnum):
     TRIBS_TABLE_SOIL = auto()
     TRIBS_TIN = auto()
     TRIBS_METIS = auto()
+    TRIBS_OUTPUT_MESH = auto()  # the mesh tRIBS writes with its output, which the output is drawn on
     GRIDDED_NETCDF = auto()
     GRIDDED_NETCDF_TIMESERIES = auto()
     UNKNOWN = auto()
@@ -103,6 +104,7 @@ OutputDatsetTypes = (
     DatasetTypes.TRIBS_OUT_TIME_DYNAMIC,
     DatasetTypes.TRIBS_OUT_TIME_INTEGRATED,
     DatasetTypes.TRIBS_OUT_STATIONS,
+    DatasetTypes.TRIBS_OUTPUT_MESH,
 )
 
 SpatialDatasetTypes = (
@@ -119,6 +121,7 @@ SpatialDatasetTypes = (
     DatasetTypes.RASTER_DISC_GEOTIFF_TIMESERIES,
     DatasetTypes.TRIBS_TIN,
     DatasetTypes.TRIBS_POINTS,
+    DatasetTypes.TRIBS_OUTPUT_MESH,
     DatasetTypes.TRIBS_OUT_TIME_DYNAMIC,
     DatasetTypes.TRIBS_OUT_TIME_INTEGRATED,
     DatasetTypes.TRIBS_OUT_PIXEL,

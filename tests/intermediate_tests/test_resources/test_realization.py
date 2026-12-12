@@ -282,7 +282,7 @@ def test_realization_init_dataset_exception(db_session, scenario_with_input, fil
         'Failed to initialize Dataset "Time-Dynamic Variable Output" for card "OUTFILENAME". Skipping...'
     )
     mock_new_dataset.assert_called()
-    assert len(mock_new_dataset.call_args_list) == 7
+    assert len(mock_new_dataset.call_args_list) == 7  # the mocks are not linked, so no Output Mesh is made
     realization_output_files = realization.input_file.files(mode=realization.input_file.FilesMode.OUTPUT_ONLY)
     file_datasbase_paths = []
     for _, file_database_collection in realization_output_files:
@@ -320,7 +320,7 @@ def test_realization_init_generate_visualization_exception(db_session, scenario_
         )
 
         # should log the exception with any call to generate_visualizations had exceptions (all of them)
-        assert mock_log.exception.call_count == 7
+        assert mock_log.exception.call_count == 8  # the Output Mesh included
 
         # dataset objects are still created and linked to the realization
         for dataset in realization.linked_datasets:
@@ -362,8 +362,8 @@ def test_realization_delete_children(complete_project):
     assert len(project.scenarios) == 1
     assert len(project.scenarios[0].realizations) == 1
     realization = project.scenarios[0].realizations[0]
-    assert len(project.datasets) == 19
-    assert len(realization.linked_datasets) == 7
+    assert len(project.datasets) == 20
+    assert len(realization.linked_datasets) == 8  # the Output Mesh included
     dataset_ids = [d.id for d in realization.linked_datasets]
 
     # Should datasets linked to realization
@@ -483,3 +483,61 @@ def test_realization_export_round_trip(complete_project, tmp_path):
     reimported.delete_children()
     session.delete(reimported)
     session.commit()
+
+
+def test_realization_init_keeps_the_mesh_tribs_wrote_with_the_output(db_session, scenario_with_input, files_dir):
+    """The output is drawn on the mesh tRIBS wrote with it (its node IDs are the output's), kept with the run's _voi
+    file in an Output Mesh dataset linked to the realization."""
+    input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
+    scenario = scenario_with_input(input_file_path)
+    realization = Realization(name='Test Realization', created_by='_staff')
+    db_session.add(realization)
+    db_session.commit()
+
+    realization.init(scenario=scenario, model_root=input_file_path.parent)
+
+    meshes = [d for d in realization.linked_datasets if d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH]
+    assert [d.name for d in meshes] == ['Output Mesh']
+    assert meshes[0].srid == scenario.srid
+    files = sorted(f for f in meshes[0].file_collection_client.files if '__meta__' not in f)
+    assert files == ['salas.edges', 'salas.nodes', 'salas.tri', 'salas.z', 'salas_voi']
+    assert TribsSpatialManager.output_mesh_dataset(realization, db_session) == meshes[0]
+
+    for dataset in realization.linked_datasets:
+        db_session.delete(dataset)
+    db_session.delete(realization)
+    db_session.commit()
+
+
+@pytest.mark.parametrize('target, failure, message', [
+    ('write_output_mesh', mock.MagicMock(return_value=None), 'The run wrote no mesh with salas'),
+    ('write_output_mesh', mock.MagicMock(side_effect=ValueError('no .tri file')),
+     'Could not keep the mesh tRIBS wrote with salas'),
+    ('merge_parallel_output', mock.MagicMock(side_effect=OSError('disk full')),
+     'Failed to put together the tRIBSpar output of salas'),
+])
+def test_realization_init_without_an_output_mesh_keeps_the_output(
+    target, failure, message, db_session, scenario_with_input, files_dir
+):
+    """Without the mesh of the run, or when putting tRIBSpar output together fails, the output datasets are kept
+    (the output is then drawn on the scenario mesh)."""
+    input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
+    scenario = scenario_with_input(input_file_path)
+    realization = Realization(name='Test Realization', created_by='_staff')
+    db_session.add(realization)
+    db_session.commit()
+
+    with mock.patch(f'tribs_adapter.resources.realization.{target}', failure), \
+         mock.patch('tribs_adapter.resources.realization.log') as mock_log:
+        realization.init(scenario=scenario, model_root=input_file_path.parent)
+
+    meshes = [d for d in realization.linked_datasets if d.dataset_type == Dataset.DatasetTypes.TRIBS_OUTPUT_MESH]
+    assert len(realization.linked_datasets) - len(meshes) == 7
+    assert len(meshes) == (1 if target == 'merge_parallel_output' else 0)  # a serial run has nothing to merge
+    logged = [str(c.args[0]) for c in mock_log.warning.call_args_list + mock_log.exception.call_args_list]
+    assert any(message in m for m in logged)
+
+    for dataset in realization.linked_datasets:
+        db_session.delete(dataset)
+    db_session.delete(realization)
+    db_session.commit()

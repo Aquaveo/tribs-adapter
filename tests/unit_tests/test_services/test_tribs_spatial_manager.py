@@ -451,3 +451,43 @@ def test_create_tribs_czml_layer_for_pixel_keeps_every_variable_with_its_unit_to
     assert (nwt['label'], nwt['units']) == ('Nwt', 'mm')
     assert [g[0] for g in _generated(generate)] == ['Nwt_mm', 'Nf_mm', 'Nt_mm', 'Mu_mm', 'Mi_mm']
     assert all(g[2] == 1.0 for g in _generated(generate))
+
+
+# --- output_mesh_dataset: the mesh output is drawn on ---------------------------------------------------------------
+
+def test_output_mesh_dataset_is_the_mesh_tribs_wrote_with_the_output():
+    output_mesh = mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH)
+    realization = mock.MagicMock()
+    # a TRIBS_TIN linked to it is not its output mesh
+    realization.linked_datasets = [
+        mock.MagicMock(dataset_type=DatasetTypes.TRIBS_TIN), mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF),
+        output_mesh,
+    ]
+    session = mock.MagicMock()
+
+    assert TribsSpatialManager.output_mesh_dataset(realization, session) is output_mesh
+    session.query.assert_not_called()
+
+
+def test_output_mesh_dataset_of_an_older_realization_is_the_scenario_mesh(caplog):
+    """A realization uploaded before the Output Mesh was kept has none: its output stays on the scenario mesh."""
+    realization = mock.MagicMock(id='r-1')
+    realization.linked_datasets = [mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF)]
+    realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE.resource_id = 'scenario-mesh'
+    session = mock.MagicMock()
+
+    with caplog.at_level('WARNING'):
+        mesh = TribsSpatialManager.output_mesh_dataset(realization, session)
+
+    assert mesh is session.query.return_value.get.return_value
+    session.query.return_value.get.assert_called_once_with('scenario-mesh')
+    assert 'Realization r-1 has no Output Mesh dataset' in caplog.text
+
+
+def test_output_mesh_dataset_without_any_mesh_says_so():
+    realization = mock.MagicMock(id='r-1')
+    realization.linked_datasets = []
+    realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE.resource_id = None
+
+    with pytest.raises(ValueError, match='Realization r-1 has no mesh to draw its output on'):
+        TribsSpatialManager.output_mesh_dataset(realization, mock.MagicMock())
