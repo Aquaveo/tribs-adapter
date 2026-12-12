@@ -16,6 +16,28 @@ def _touch(path):
     return str(path)
 
 
+@pytest.mark.parametrize('no_data_value, expected', [
+    (9999.0, -2.46),  # above the data (CF01's land use rasters): one division (2.76) below 0.3
+    (0.3, -2.46),  # the lowest value itself
+    (-9999.0, -9999.0),  # below the data: kept
+])
+def test_color_ramp_divisions_put_the_no_data_entry_below_the_data(no_data_value, expected):
+    divisions = TribsSpatialManager.generate_custom_color_ramp_divisions(
+        0.3, 27.9, num_divisions=11, first_division=0, value_precision=2, no_data_value=no_data_value
+    )
+
+    values = [float(divisions[f'val{i}']) for i in range(11)]
+    assert values[0] == 0.3 and values[-1] == 27.9
+    assert divisions['val_no_data'] == expected
+    assert divisions['val_no_data'] < values[0]
+
+
+def test_color_ramp_divisions_without_a_no_data_value():
+    divisions = TribsSpatialManager.generate_custom_color_ramp_divisions(0.3, 27.9, first_division=0)
+
+    assert divisions['val_no_data'] is None
+
+
 def test_files_to_visualize_keeps_only_the_last_time_integrated_file():
     files = ['/out/salas.0240_00i', '/out/salas.0000_00i', '/out/salas.1000_00i', '/out/salas.0120_30i']
 
@@ -686,3 +708,32 @@ def test_create_layer_for_qout_dataset_sets_a_value_layer_viz(tsm, tmp_path, fil
     assert (qstrm['name'], qstrm['label']) == ('Qstrm_m3-s', 'Streamflow')
     assert isinstance(qstrm['min'], float) and isinstance(qstrm['max'], float)
     json.dumps(viz)
+
+
+# --- grid data (.gdf) layers ----------------------------------------------------------------------------------------
+
+def test_create_layers_for_gdf_file_dataset_lists_only_the_rasters_it_finds(tsm, tmp_path, monkeypatch):
+    """A grid file can name a raster the upload does not have (CF01_2020-2022.zip lacks TF, OT and PB): no layer is
+    made for it, so its name is not listed either."""
+    (tmp_path / 'landuse.gdf').write_text('2\n34.3 -106.6 -7\nLA ../lu/la asc\nTF ../lu/tf asc\n')
+    (tmp_path / 'la.asc').write_text('')
+    dataset = mock.MagicMock()
+    dataset.file_collection_client.path = str(tmp_path)
+    monkeypatch.setattr(tsm, 'create_raster_ascii_layer', mock.MagicMock())
+    extent_and_range = ([0, 0, 1, 1], [0, 1, -9999])
+    monkeypatch.setattr(TribsSpatialManager, 'get_data_for_files', mock.MagicMock(return_value=extent_and_range))
+
+    layers, _, env_strs = tsm._create_layers_for_gdf_file_dataset(dataset, 26913)
+
+    assert layers == [tsm.get_unique_item_name(dataset=dataset, variable='LA')]
+    assert list(env_strs) == ['LA']
+    tsm.create_raster_ascii_layer.assert_called_once()
+
+
+def test_create_layers_for_gdf_file_dataset_refuses_a_grid_file_with_none_of_its_rasters(tsm, tmp_path):
+    (tmp_path / 'landuse.gdf').write_text('1\n34.3 -106.6 -7\nTF ../lu/tf asc\n')
+    dataset = mock.MagicMock()
+    dataset.file_collection_client.path = str(tmp_path)
+
+    with pytest.raises(ValueError, match='None of the rasters landuse.gdf names'):
+        tsm._create_layers_for_gdf_file_dataset(dataset, 26913)

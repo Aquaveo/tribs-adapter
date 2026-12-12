@@ -1393,12 +1393,11 @@ class TribsSpatialManager(ResourceSpatialManager):
                 rpath = rpath.split('/', 2)[2]
             raster_path = os.path.join(fc.path, rpath)
             files = glob.glob(f'{raster_path}*.{ext}')
-            coverage_name = self.get_unique_item_name(dataset=dataset, variable=param)
-            layers.append(coverage_name)
-
             if len(files) == 0:
+                # No layer is made for it, so its name is not listed either
                 log.warning(f'Expected file for param "{param}", but it could not be found in dataset file collection.')
                 continue
+            layers.append(self.get_unique_item_name(dataset=dataset, variable=param))
 
             all_files.extend(files)
 
@@ -1434,6 +1433,8 @@ class TribsSpatialManager(ResourceSpatialManager):
             env_str = self.build_param_string(**color_ramp_divisions)
             env_strs[param] = env_str
 
+        if not all_files:
+            raise ValueError(f'None of the rasters {os.path.basename(gdf_file)} names is in the dataset files.')
         extent, _ = TribsSpatialManager.get_data_for_files(all_files, dataset.srid)
         return layers, extent, env_strs
 
@@ -1864,6 +1865,12 @@ class TribsSpatialManager(ResourceSpatialManager):
                     divisions[f'{color_prefix}{i}'] =\
                         f"{COLOR_RAMPS['Default'][(i - first_division) % len(COLOR_RAMPS['Default'])]}"
         if no_data_value is not None:
+            # The raster styles put the no-data entry first in their color map, and GeoServer needs the entries in
+            # increasing order: a no-data value at or above the data (e.g. 9999) overlaps the data range and fails
+            # every tile. Such an entry goes one division below the data instead.
+            lowest = float(divisions[f'{prefix}{min_div}'])
+            if float(no_data_value) >= lowest:
+                no_data_value = round(lowest - max(abs(m), 1), value_precision)
             divisions['val_no_data'] = no_data_value
         return divisions
 
