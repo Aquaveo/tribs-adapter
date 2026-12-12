@@ -22,8 +22,10 @@ TRIBS_BANNER="tRIBS Version 6.0.1, Fall 2026"
 WORK="${1:-$PWD/tribs-build}"
 GENERATOR="$(command -v ninja >/dev/null && echo Ninja || echo 'Unix Makefiles')"
 # libstdc++ and libgcc are linked in, so the binaries do not depend on the build machine's compiler version.
-# --as-needed keeps OpenMPI's C++ bindings (libmpi_cxx, dropped in OpenMPI 5) out: tRIBS does not use them.
 LINK_FLAGS="-static-libstdc++ -static-libgcc -Wl,--as-needed"
+# tRIBS uses MPI's C interface only. Without this, mpi.h also declares OpenMPI's C++ bindings, and their inline
+# code makes tRIBSpar need libmpi_cxx, which OpenMPI 5 and conda-forge's OpenMPI 4 do not have.
+CXX_FLAGS="-DOMPI_SKIP_MPICXX"
 
 mkdir -p "$WORK/bin"
 if [ ! -d "$WORK/src" ]; then
@@ -39,7 +41,7 @@ build() {  # build <build dir> <extra cmake options...>
     local build_dir="$1"
     shift
     cmake -S "$WORK/src" -B "$build_dir" -G "$GENERATOR" -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" "$@"
+        -DCMAKE_CXX_FLAGS="$CXX_FLAGS" -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" "$@"
     cmake --build "$build_dir" -j "$(nproc)"
 }
 
@@ -56,13 +58,13 @@ for exe in tRIBS tRIBSpar; do
         exit 1
     fi
     echo "== $exe: $(grep -F 'tRIBS Version' <<<"$banner" | head -n 1 | xargs)"
-    ldd "$WORK/bin/$exe"
+    objdump -p "$WORK/bin/$exe" | grep NEEDED
 done
-if ldd "$WORK/bin/tRIBS" "$WORK/bin/tRIBSpar" | grep -qE 'libmpi_cxx|libstdc\+\+'; then
-    echo "error: a binary still needs libmpi_cxx or libstdc++" >&2
+if objdump -p "$WORK/bin/tRIBS" "$WORK/bin/tRIBSpar" | grep NEEDED | grep -qE 'libmpi_cxx|libstdc\+\+|libgcc_s'; then
+    echo "error: a binary still needs libmpi_cxx, libstdc++ or libgcc_s" >&2
     exit 1
 fi
-if ! ldd "$WORK/bin/tRIBSpar" | grep -qF 'libmpi.so.40'; then
+if ! objdump -p "$WORK/bin/tRIBSpar" | grep NEEDED | grep -qF 'libmpi.so.40'; then
     echo "error: tRIBSpar is not linked against libmpi.so.40 (OpenMPI 4)" >&2
     exit 1
 fi
