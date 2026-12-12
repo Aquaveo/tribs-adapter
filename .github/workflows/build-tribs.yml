@@ -38,11 +38,17 @@ jobs:
       - name: Build
         run: scripts/build_tribs.sh "$RUNNER_TEMP/tribs-build"
 
+      # The build stays outside the checkout; the artifact is taken from a folder inside it, so that it holds
+      # the two files and no directories.
+      - name: Collect binaries
+        run: |
+          mkdir tribs-binaries
+          cp "$RUNNER_TEMP/tribs-build/bin/tRIBS" "$RUNNER_TEMP/tribs-build/bin/tRIBSpar" tribs-binaries/
+          ls -l tribs-binaries
+
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
           name: tribs-binaries
-          path: |
-            ${{ runner.temp }}/tribs-build/bin/tRIBS
-            ${{ runner.temp }}/tribs-build/bin/tRIBSpar
+          path: tribs-binaries/
           if-no-files-found: error
