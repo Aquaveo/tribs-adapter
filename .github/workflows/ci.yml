@@ -40,6 +40,7 @@ jobs:
     name: Test
     # Pinned: the bundled tRIBSpar binary is built against OpenMPI 4 (libmpi.so.40), which Ubuntu 24.04 has.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash -el {0}

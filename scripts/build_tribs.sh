@@ -33,7 +33,8 @@ if [ ! -d "$WORK/src" ]; then
 fi
 actual_commit="$(git -C "$WORK/src" rev-parse HEAD)"
 if [ "$actual_commit" != "$TRIBS_COMMIT" ]; then
-    echo "error: $TRIBS_TAG is at $actual_commit, expected $TRIBS_COMMIT" >&2
+    echo "error: $WORK/src is at $actual_commit, expected $TRIBS_COMMIT for $TRIBS_TAG." >&2
+    echo "       Either the tag was moved upstream or the work dir holds an older checkout (delete it)." >&2
     exit 1
 fi
 
@@ -41,7 +42,7 @@ build() {  # build <build dir> <extra cmake options...>
     local build_dir="$1"
     shift
     cmake -S "$WORK/src" -B "$build_dir" -G "$GENERATOR" -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_CXX_FLAGS="$CXX_FLAGS" -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" "$@"
+        -DWITH_GDAL=OFF -DCMAKE_CXX_FLAGS="$CXX_FLAGS" -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" "$@"
     cmake --build "$build_dir" -j "$(nproc)"
 }
 
@@ -50,21 +51,31 @@ build "$WORK/build-parallel" -Dparallel=ON
 cp "$WORK/build-serial/tRIBS" "$WORK/build-parallel/tRIBSpar" "$WORK/bin/"
 strip "$WORK/bin/tRIBS" "$WORK/bin/tRIBSpar"
 
-# Check what was built. Run without a control file, tRIBS prints its banner and exits with an error.
-for exe in tRIBS tRIBSpar; do
-    banner="$("$WORK/bin/$exe" 2>&1 || true)"
+# Check what was built: the version, and that each binary needs exactly the libraries it is meant to.
+SYSTEM_LIBS='libc\.so\.6|libm\.so\.6|libpthread\.so\.0|ld-linux-x86-64\.so\.2'
+
+check() {  # check <binary name> <regex of the libraries it may need>
+    local exe="$WORK/bin/$1" allowed="$2" banner needed unexpected
+    # Run without a control file, tRIBS prints its banner and exits with an error.
+    banner="$(timeout 60 "$exe" 2>&1 || true)"
     if ! grep -qF "$TRIBS_BANNER" <<<"$banner"; then
-        echo "error: $exe does not print '$TRIBS_BANNER'" >&2
+        echo "error: $1 does not print '$TRIBS_BANNER'" >&2
         exit 1
     fi
-    echo "== $exe: $(grep -F 'tRIBS Version' <<<"$banner" | head -n 1 | xargs)"
-    objdump -p "$WORK/bin/$exe" | grep NEEDED
-done
-if objdump -p "$WORK/bin/tRIBS" "$WORK/bin/tRIBSpar" | grep NEEDED | grep -qE 'libmpi_cxx|libstdc\+\+|libgcc_s'; then
-    echo "error: a binary still needs libmpi_cxx, libstdc++ or libgcc_s" >&2
-    exit 1
-fi
-if ! objdump -p "$WORK/bin/tRIBSpar" | grep NEEDED | grep -qF 'libmpi.so.40'; then
+    needed="$(objdump -p "$exe" | awk '$1 == "NEEDED" {print $2}')"
+    unexpected="$(grep -vxE "$allowed" <<<"$needed" || true)"
+    if [ -n "$unexpected" ]; then
+        echo "error: $1 needs a library it should not:" $unexpected >&2
+        exit 1
+    fi
+    echo "== $1: $(grep -F 'tRIBS Version' <<<"$banner" | head -n 1 | xargs)"
+    echo "   needs:" $needed
+    echo "   newest glibc symbols: $(objdump -T "$exe" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)"
+}
+
+check tRIBS "$SYSTEM_LIBS"
+check tRIBSpar "$SYSTEM_LIBS|libmpi\.so\.40"
+if ! objdump -p "$WORK/bin/tRIBSpar" | grep -qF 'libmpi.so.40'; then
     echo "error: tRIBSpar is not linked against libmpi.so.40 (OpenMPI 4)" >&2
     exit 1
 fi
