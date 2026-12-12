@@ -171,7 +171,7 @@ def get_mpi_launcher():
     Condor jobs run with a minimal environment (often without a usable PATH), so ``mpirun`` is looked up on the PATH
     first and then next to the Python interpreter running the job (an MPI runtime installed in the same conda
     environment). The ``lib`` directory of that runtime is added to ``LD_LIBRARY_PATH`` so that tRIBSpar, which is
-    dynamically linked against ``libmpi.so.40`` and ``libmpi_cxx.so.40`` without an rpath, can find the libraries.
+    dynamically linked against ``libmpi.so.40`` without an rpath, can find the library.
 
     Returns:
         Tuple of the path to ``mpirun`` and the environment dictionary for the subprocess.
@@ -196,7 +196,7 @@ def get_mpi_launcher():
     return mpirun, env
 
 
-def run_tribs(project_dir, project_file, tribs_executable=None, silent=False, num_procs=None):
+def run_tribs(project_dir, project_file, tribs_executable=None, silent=False, num_procs=None, timeout=None):
     """
     Executes tRIBS synchronously on a separate process.
 
@@ -206,9 +206,13 @@ def run_tribs(project_dir, project_file, tribs_executable=None, silent=False, nu
         num_procs(int): Number of MPI processes to launch (``mpirun -np``). Must equal the number of partitions in
             the GRAPHFILE (.reach), one process per partition. When None, mpirun picks the count itself (one per
             visible core), which does not match a partitioned model.
+        timeout(float): Seconds to wait for the run before stopping it. When None, the run is not limited.
 
     Returns:
         CompletedProcess: represents the finished process.
+
+    Raises:
+        subprocess.TimeoutExpired: If ``timeout`` is given and the run takes longer.
     """
     if tribs_executable is None:
         tribs_executable = get_tribspar_executable_path()
@@ -223,7 +227,9 @@ def run_tribs(project_dir, project_file, tribs_executable=None, silent=False, nu
 
     # Run tRIBS
     print(f'\nRunning tRIBS:\n\tWith command:  {tribs_command}\n')
-    p = subprocess.run(tribs_command, capture_output=True, universal_newlines=True, cwd=project_dir, env=mpi_env)
+    p = subprocess.run(
+        tribs_command, capture_output=True, universal_newlines=True, cwd=project_dir, env=mpi_env, timeout=timeout
+    )
 
     if not silent:
         try:

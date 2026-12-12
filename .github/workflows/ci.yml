@@ -38,9 +38,9 @@ jobs:
 
   test:
     name: Test
-    # Pinned: the bundled tRIBSpar binary links against OpenMPI 4 (libmpi_cxx.so.40). Ubuntu 26.04 only has
-    # OpenMPI 5, which dropped that library, so the binary cannot start on ubuntu-latest.
+    # Pinned: the bundled tRIBSpar binary is built against OpenMPI 4 (libmpi.so.40), which Ubuntu 24.04 has.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash -el {0}
@@ -65,10 +65,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install system build tools
+      - name: Install the MPI runtime for tRIBSpar
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-12 g++-12 openmpi-bin libopenmpi-dev
+          sudo apt-get install -y openmpi-bin
 
       - name: Set up micromamba environment
         uses: mamba-org/setup-micromamba@v2
