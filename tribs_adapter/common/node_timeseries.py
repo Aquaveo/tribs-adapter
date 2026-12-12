@@ -133,13 +133,18 @@ def read_basin_file(path):
     return _read_rows(path, 2, columns), units
 
 
-# The run length in the name of a basin file: salas0240_00.mrf is the file of a 240 hour run
-_BASIN_FILE_RUN_LENGTH = re.compile(r'(?P<hours>\d{4})_(?P<minutes>\d{2})\.(mrf|rft)$')
+# The run length in the name of a basin file: salas0240_00.mrf is the file of a 240 hour run. tRIBS writes at least
+# four digits of hours, and more for a longer run (cedar_flats25248_00.mrf is the file of a 25,248 hour run).
+_BASIN_FILE_RUN_LENGTH = re.compile(r'(?P<hours>\d{4,})_(?P<minutes>\d{2})\.(mrf|rft)$')
 
 
 def basin_run_hours(path):
     """The length of the run in hours, from the name of its ``.mrf`` or ``.rft`` file; None when the name does not
-    say."""
+    say.
+
+    The name cannot say where the base name ends: every digit before ``_MM`` is read as hours, so the file of a 240
+    hour run whose base name ends in a digit (``basin20240_00.mrf``) reads as 20,240 hours. Pass the run length to
+    ``read_basin_series`` when it is known."""
     match = _BASIN_FILE_RUN_LENGTH.search(os.path.basename(str(path)))
     if match is None:
         return None
@@ -155,7 +160,7 @@ def _without_zero_tail(frame):
     return frame.iloc[:len(has_value) - has_value[::-1].argmax()]
 
 
-def read_basin_series(path):
+def read_basin_series(path, run_hours=None):
     """Read a ``.mrf`` or ``.rft`` file as the series to show (on the map and in a plot): ``read_basin_file`` without
     the rows tRIBS writes after the end of the run.
 
@@ -165,11 +170,17 @@ def read_basin_series(path):
     variables are never all zero during a run, so are the last rows in which every variable is zero (which also
     covers a file whose name does not give the run length).
 
+    Args:
+        path: The ``.mrf`` or ``.rft`` file.
+        run_hours: The length of the run in hours (RUNTIME of the run's input file). When None it is read from the
+            file name (see ``basin_run_hours``).
+
     Returns:
         ``(frame, units)`` as ``read_basin_file``.
     """
     frame, units = read_basin_file(path)
-    run_hours = basin_run_hours(path)
+    if run_hours is None:
+        run_hours = basin_run_hours(path)
     if run_hours is not None:
         frame = frame[frame[BASIN_TIME_COLUMN] <= run_hours]
     if str(path).endswith('.mrf'):

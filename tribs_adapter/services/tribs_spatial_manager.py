@@ -1059,7 +1059,7 @@ class TribsSpatialManager(ResourceSpatialManager):
             raise ValueError(f'No {extension} file found in the file collection of dataset {dataset.id}.')
         return paths
 
-    def _write_value_layer(self, dataset, files, node_file, srid, czml_path, start_date, variable_kind):
+    def _write_value_layer(self, dataset, files, node_file, srid, czml_path, start_date, variable_kind, run_hours=None):
         """Write the layer of a node, outlet or basin output dataset into ``czml_path``: one CZML document with its
         features (``<dataset id>.czml``) and one values file per variable (see ``write_value_layer``).
 
@@ -1068,6 +1068,8 @@ class TribsSpatialManager(ResourceSpatialManager):
             'units', 'tier', 'description', 'factor', 'min', 'max', 'start', 'end', 'step_hours', 'values'}]``.
             Labels, units and tiers come from the variable table for the file kinds the sheet covers (mrf, qout)
             and from the file headers otherwise (pixel, rft). Hidden and ignored variables are left out.
+
+        ``run_hours`` is the length of the run (RUNTIME), where basin output ends (see ``read_basin_series``).
         """
         dataset_id = str(dataset.id)
         entities, frames = [], {}
@@ -1115,7 +1117,8 @@ class TribsSpatialManager(ResourceSpatialManager):
             entity_id = f'polygon [{dataset_id}]'
             entities.append(polygon_entity(entity_id, boundary_nodes.flatten()))
             # without the rows tRIBS writes after the end of the run, which would end the animation on zeros
-            frame, file_units = read_basin_series(self._dataset_files(dataset, files, extension)[0])
+            basin_file = self._dataset_files(dataset, files, extension)[0]
+            frame, file_units = read_basin_series(basin_file, run_hours=run_hours)
             frames[entity_id] = frame
             time_column = BASIN_TIME_COLUMN
             columns = [c for c in frame.columns if c != time_column]
@@ -1182,7 +1185,8 @@ class TribsSpatialManager(ResourceSpatialManager):
         # Get Point File Dataset
         if dataset.dataset_type not in SdfDatasetTypes:
             link = dataset.linked_realizations[0]
-            start_date = link.input_file.run_parameters.time_variables.STARTDATE
+            time_variables = link.input_file.run_parameters.time_variables
+            start_date = time_variables.STARTDATE
             output_node_file = link.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE
             node_file_dataset = session.query(Dataset).get(str(output_node_file.resource_id))
 
@@ -1198,7 +1202,8 @@ class TribsSpatialManager(ResourceSpatialManager):
 
             if dataset.dataset_type in self.VALUE_LAYER_DATASET_TYPES:
                 variables_meta = self._write_value_layer(
-                    dataset, files, node_file, srid, czml_path, start_date, variable_kind
+                    dataset, files, node_file, srid, czml_path, start_date, variable_kind,
+                    run_hours=time_variables.RUNTIME,
                 )
                 if dataset.dataset_type in self.SURFACE_DATASET_TYPES:
                     surface = self._write_basin_surface(node_file, srid, czml_path)

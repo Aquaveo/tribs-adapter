@@ -433,10 +433,13 @@ def test_create_tribs_czml_layer_for_mrf_offers_the_sheet_variables(tsm, tmp_pat
     json.dumps(meta)
 
 
-def test_create_tribs_czml_layer_for_basin_output_ends_at_the_run_length_in_the_file_name(tsm, tmp_path, files_dir):
-    """The values of the map layer stop where the plot does: at the last hour of the run (see read_basin_series)."""
+def test_create_tribs_czml_layer_for_basin_output_ends_at_the_runtime_of_the_realization(tsm, tmp_path, files_dir):
+    """The values of the map layer stop where the plot does: at the last hour of the run (see read_basin_series).
+    The run length is the realization's RUNTIME, which wins over the file name: the name cannot tell the hours from a
+    base name that ends in a digit."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_MRF, 'simple.mrf')
-    os.rename(tmp_path / 'simple.mrf', tmp_path / 'simple0002_00.mrf')  # the file of a 2 hour run, with more rows
+    os.rename(tmp_path / 'simple.mrf', tmp_path / 'simple0003_00.mrf')  # 3 rows, and a name that says 3 hours
+    dataset.linked_realizations[0].input_file.run_parameters.time_variables.RUNTIME = 2
 
     meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
 
