@@ -1,0 +1,48 @@
+name: Build tRIBS
+
+# Builds the tRIBS binaries that are bundled in tribs_adapter/tribs. Nothing is committed by this workflow:
+# download the "tribs-binaries" artifact and commit its two files (see tribs_adapter/tribs/README.md).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/build_tribs.sh
+      - .github/workflows/build-tribs.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    # The base of the fhmb-condor worker image, the oldest system the binaries run on.
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # mpirun refuses to run as root (the container user) without these.
+      OMPI_ALLOW_RUN_AS_ROOT: 1
+      OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake git libopenmpi-dev ninja-build openmpi-bin
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build
+        run: scripts/build_tribs.sh "$RUNNER_TEMP/tribs-build"
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: tribs-binaries
+          path: |
+            ${{ runner.temp }}/tribs-build/bin/tRIBS
+            ${{ runner.temp }}/tribs-build/bin/tRIBSpar
+          if-no-files-found: error
