@@ -143,6 +143,10 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         # Set the project
         session = object_session(self)
         self.project = project
+        # A scenario in no organization is hidden from every user, admins included (atcore's AppUser.can_view), so
+        # default to the project's organizations, as Dataset.new does.
+        if not self.organizations:
+            self.organizations.extend(project.organizations)
         organizations = self.organizations
 
         if input_file is None:
@@ -294,6 +298,16 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         if dataset.project.id != self.project.id:
             raise ValueError('Dataset must belong to the same Project as the Scenario.')
         self.add_link(dataset)
+        # Scenarios made with "New Scenario" start without an SRID. Take it from their TIN, the mesh the
+        # simulation output is on.
+        if dataset.dataset_type == DatasetTypes.TRIBS_TIN and dataset.srid:
+            if not self.srid:
+                self.srid = dataset.srid
+            elif str(self.srid) != str(dataset.srid):
+                log.warning(
+                    f'Scenario "{self.name}" has SRID {self.srid} but its TIN "{dataset.name}" has SRID '
+                    f'{dataset.srid}; simulation output will be placed using the scenario SRID.'
+                )
         fdp = FileDatabasePath(
             resource_id=str(dataset.id),
             file_collection_id=str(dataset.file_collection.id),
