@@ -88,6 +88,20 @@ def test_run_tribs_launches_with_the_resolved_mpirun_and_environment(tmp_path, m
     assert result.returncode == 0
 
 
+def test_run_tribs_launches_one_process_per_partition_when_num_procs_given(tmp_path, monkeypatch):
+    mpi_env = {'PATH': '/opt/env/bin'}
+    monkeypatch.setattr(utilities, 'get_mpi_launcher', lambda: ('/opt/env/bin/mpirun', mpi_env))
+    run = mock.Mock(return_value=subprocess.CompletedProcess(['mpirun'], 0, stdout='', stderr=''))
+    monkeypatch.setattr(utilities.subprocess, 'run', run)
+
+    utilities.run_tribs(str(tmp_path), 'salas.in', tribs_executable='tRIBSpar', silent=True, num_procs=4)
+
+    run.assert_called_once_with(
+        ['/opt/env/bin/mpirun', '-np', '4', os.path.join(str(tmp_path), 'tRIBSpar'), 'salas.in'],
+        capture_output=True, universal_newlines=True, cwd=str(tmp_path), env=mpi_env,
+    )
+
+
 def test_run_tribs_fails_before_launching_when_mpirun_is_missing(tmp_path, monkeypatch):
     def no_launcher():
         raise FileNotFoundError('mpirun was not found')

@@ -16,7 +16,9 @@ FILE_TO_DATASET = {
     "INPUTDATAFILE": {
         "dataset_name": "TIN",
         "dataset_type": DatasetTypes.TRIBS_TIN,
-        "file_extensions": [".edges", ".nodes", ".tri", ".z", "_area", "_reach", "_voi", "_width"],
+        # .points is used to partition the TIN (run_metis) and .reach to count its reaches (num_reach), as in the TINs
+        # Generate TIN makes. The Point File dataset (POINTFILENAME) keeps its own copy of the .points file.
+        "file_extensions": [".edges", ".nodes", ".points", ".tri", ".z", "_area", "_reach", ".reach", "_voi", "_width"],
         "group_by_file_extension": False,
         "is_basename": True,
         "is_directory": False,
