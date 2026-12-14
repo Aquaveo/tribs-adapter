@@ -1,0 +1,258 @@
+{
+  "file_name": "cf01.in",
+  "run_parameters": {
+    "time_variables": {
+      "STARTDATE": "2020-01-01T00:00:00",
+      "RUNTIME": 24.0,
+      "TIMESTEP": 3.75,
+      "GWSTEP": 30.0,
+      "METSTEP": 60.0,
+      "RAININTRVL": 1.0,
+      "OPINTRVL": 1.0,
+      "SPOPINTRVL": 6.0,
+      "INTSTORMMAX": 1000.0,
+      "RAINSEARCH": 24.0
+    },
+    "routing_variables": {
+      "BASEFLOW": 0.2,
+      "KINEMVELCOEF": 3.0,
+      "FLOWEXP": 0.3,
+      "CHANNELROUGHNESS": 0.15,
+      "CHANNELWIDTH": 12.0,
+      "CHANNELWIDTHCOEFF": 2.3,
+      "CHANNELWIDTHEXPNT": 0.54,
+      "CHANNELWIDTHFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      }
+    },
+    "meteorological_variables": {
+      "TLINKE": 2.0,
+      "TEMPLAPSE": -0.0065,
+      "PRECLAPSE": 0.0,
+      "UTCOFFSET": -7.0,
+      "CENTROIDLAT": 34.633,
+      "CENTROIDLONG": -111.563
+    }
+  },
+  "run_options": {
+    "OPTMESHINPUT": 2,
+    "RAINSOURCE": 2,
+    "OPTEVAPOTRANS": 1,
+    "OPTSNOW": 1,
+    "HILLALBOPT": 2,
+    "OPTRADSHELT": 0,
+    "OPTINTERCEPT": 1,
+    "OPTLANDUSE": 1,
+    "OPTLUINTERP": 0,
+    "GFLUXOPTION": 2,
+    "METDATAOPTION": 1,
+    "OPTBEDROCK": 1,
+    "OPTGROUNDWATER": 1,
+    "WIDTHINTERPOLATION": 0,
+    "OPTGWFILE": 0,
+    "OPTRUNON": 0,
+    "OPTRESERVOIR": 0,
+    "OPTSOILTYPE": 1,
+    "OPTPERCOLATION": 0
+  },
+  "files_and_pathnames": {
+    "mesh_generation": {
+      "INPUTDATAFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "POINTFILENAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/Mesh/cedar_1.points"
+      }
+    },
+    "resampling_grids": {
+      "SOILTABLENAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/soils.sdt"
+      },
+      "SOILMAPNAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/soil_classes.soi"
+      },
+      "LANDTABLENAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/landuse.ldt"
+      },
+      "LANDMAPNAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/LC0101202000.asc"
+      },
+      "GWATERFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/initialgw.iwt"
+      },
+      "DEMFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "RAINFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "RAINEXTENSION": "",
+      "RAINDISTRIBUTION": 0,
+      "DEPTHTOBEDROCK": 10.0,
+      "BEDROCKFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/bedrock_m.brd"
+      },
+      "LUGRID": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "landcover.gdf"
+      },
+      "SCGRID": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "scgrid.gdf"
+      }
+    },
+    "meteorological_data": {
+      "HYDROMETSTATIONS": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Weather/weather_stations.sdf"
+      },
+      "HYDROMETGRID": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "GAUGESTATIONS": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Rain/rain_stations.sdf"
+      }
+    },
+    "output_data": {
+      "OUTFILENAME": {
+        "file_database_paths": [],
+        "path": "Output/voronoi/cedar_flats"
+      },
+      "NODEOUTPUTLIST": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/pixel_nodes.nol"
+      },
+      "HYDRONODELIST": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "OUTLETNODELIST": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/interior_outlets.nol"
+      },
+      "OPTSPATIAL": 1,
+      "DYNVARFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      }
+    },
+    "reservoir_data": {
+      "RESPOLYGONID": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "RESDATA": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      }
+    },
+    "module_data": {
+      "SNOWFILENAME": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": "Input/snow.spf"
+      },
+      "RSPARAMFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      }
+    }
+  },
+  "modes": {
+    "channel_transmission_losses": {
+      "CHANNELCONDUCTIVITY": 0.0,
+      "TRANSIENTCONDUCTIVITY": 0.0,
+      "TRANSIENTTIME": 0.0,
+      "CHANNELPOROSITY": 0.0,
+      "CHANPOREINDEX": 0.0,
+      "CHANPSIB": 0.0
+    },
+    "restart": {
+      "RESTARTMODE": 0,
+      "RESTARTINTRVL": null,
+      "RESTARTDIR": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "RESTARTFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      }
+    },
+    "parallel": {
+      "PARALLELMODE": 1,
+      "GRAPHOPTION": 0,
+      "GRAPHFILE": {
+        "resource_id": null,
+        "file_collection_id": null,
+        "file_collection_paths": [],
+        "path": ""
+      },
+      "NUMPARTITIONS": null
+    }
+  }
+}
