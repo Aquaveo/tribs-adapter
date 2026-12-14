@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Generator, Tuple, get_args
 import warnings
 
-from pydantic import UUID4, BaseModel, BeforeValidator, model_validator
+from pydantic import UUID4, BaseModel, BeforeValidator, ConfigDict, model_validator
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
@@ -35,6 +35,7 @@ class FileDatabasePath(BaseModel):
     @model_validator(mode='before')
     def validate_model(cls, data: str | dict[str, Any]):
         if isinstance(data, str):
+            data = '' if data == NOT_SET else data
             return {
                 "resource_id": None,
                 "file_collection_id": None,
@@ -47,6 +48,8 @@ class FileDatabasePath(BaseModel):
                 data['resource_id'] = None
             if data.get('file_collection_id', "") == "":
                 data['file_collection_id'] = None
+            if data.get('path') == NOT_SET:
+                data['path'] = ''
             return data
         raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
@@ -60,14 +63,21 @@ class FileDatabasePathCollection(BaseModel):
         if isinstance(data, str):
             return {
                 "file_database_paths": list(),
-                "path": data,
+                "path": '' if data == NOT_SET else data,
             }
         elif isinstance(data, dict):
+            if data.get('path') == NOT_SET:
+                data['path'] = ''
             return data
         raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
 
-class TimeVariables(BaseModel):
+class CardGroup(BaseModel):
+    """A group of cards. A value assigned to a card is validated, so set_value takes the same raw values a file has."""
+    model_config = ConfigDict(validate_assignment=True)
+
+
+class TimeVariables(CardGroup):
     STARTDATE: TribsDatetime | None = datetime.now()
     RUNTIME: float = 1440.0
     TIMESTEP: float = 3.75
@@ -80,7 +90,7 @@ class TimeVariables(BaseModel):
     RAINSEARCH: float = 24.0
 
 
-class RoutingVariables(BaseModel):
+class RoutingVariables(CardGroup):
     BASEFLOW: float = 0.01
     KINEMVELCOEF: float = 25.0
     FLOWEXP: float = 0.4
@@ -91,7 +101,7 @@ class RoutingVariables(BaseModel):
     CHANNELWIDTHFILE: FileDatabasePath = FileDatabasePath()
 
 
-class MeteorologicalVariables(BaseModel):
+class MeteorologicalVariables(CardGroup):
     TLINKE: float = 2.0
     TEMPLAPSE: float = -0.0065
     PRECLAPSE: float = 0.0
@@ -101,14 +111,14 @@ class MeteorologicalVariables(BaseModel):
     CENTROIDLONG: float | None = None  # decimal degrees, west negative
 
 
-class RunParameters(BaseModel):
+class RunParameters(CardGroup):
     time_variables: TimeVariables = TimeVariables()
     routing_variables: RoutingVariables = RoutingVariables()
     meteorological_variables: MeteorologicalVariables = MeteorologicalVariables()
 
 
 # Run Options -------------------------------------------------------------------------------------------------------- #
-class RunOptions(BaseModel):
+class RunOptions(CardGroup):
     OPTMESHINPUT: OptMeshInput = OptMeshInput.tMesh
     RAINSOURCE: OptRainSource = OptRainSource.rainGauges
     OPTEVAPOTRANS: OptEvapTrans = OptEvapTrans.penmanMonteith
@@ -131,12 +141,12 @@ class RunOptions(BaseModel):
 
 
 # Files and Pathnames ------------------------------------------------------------------------------------------------ #
-class MeshGeneration(BaseModel):
+class MeshGeneration(CardGroup):
     INPUTDATAFILE: FileDatabasePath = FileDatabasePath()
     POINTFILENAME: FileDatabasePath = FileDatabasePath()
 
 
-class ResamplingGrids(BaseModel):
+class ResamplingGrids(CardGroup):
     SOILTABLENAME: FileDatabasePath = FileDatabasePath()
     SOILMAPNAME: FileDatabasePath = FileDatabasePath()
     LANDTABLENAME: FileDatabasePath = FileDatabasePath()
@@ -152,24 +162,24 @@ class ResamplingGrids(BaseModel):
     SCGRID: FileDatabasePath = FileDatabasePath()
 
 
-class MeteorologicalData(BaseModel):
+class MeteorologicalData(CardGroup):
     HYDROMETSTATIONS: FileDatabasePath = FileDatabasePath()
     HYDROMETGRID: FileDatabasePath = FileDatabasePath()
     GAUGESTATIONS: FileDatabasePath = FileDatabasePath()
 
 
-class ReservoirData(BaseModel):
+class ReservoirData(CardGroup):
     RESPOLYGONID: FileDatabasePath = FileDatabasePath()
     RESDATA: FileDatabasePath = FileDatabasePath()
 
 
-class ModuleData(BaseModel):
+class ModuleData(CardGroup):
     """Parameter files of optional modules. tRIBS uses built-in values for a file that is not given."""
     SNOWFILENAME: FileDatabasePath = FileDatabasePath()  # snow parameters (*.spf)
     RSPARAMFILE: FileDatabasePath = FileDatabasePath()  # stomatal resistance parameters
 
 
-class OutputData(BaseModel):
+class OutputData(CardGroup):
     OUTFILENAME: FileDatabasePathCollection = FileDatabasePathCollection()
     NODEOUTPUTLIST: FileDatabasePath = FileDatabasePath()
     HYDRONODELIST: FileDatabasePath = FileDatabasePath()
@@ -178,7 +188,7 @@ class OutputData(BaseModel):
     DYNVARFILE: FileDatabasePath = FileDatabasePath()  # which variables go into the spatial output
 
 
-class FilesAndPathnames(BaseModel):
+class FilesAndPathnames(CardGroup):
     mesh_generation: MeshGeneration = MeshGeneration()
     resampling_grids: ResamplingGrids = ResamplingGrids()
     meteorological_data: MeteorologicalData = MeteorologicalData()
@@ -188,7 +198,7 @@ class FilesAndPathnames(BaseModel):
 
 
 # Modes -------------------------------------------------------------------------------------------------------------- #
-class ChannelTransmissionLosses(BaseModel):
+class ChannelTransmissionLosses(CardGroup):
     CHANNELCONDUCTIVITY: float = 0.0
     TRANSIENTCONDUCTIVITY: float = 0.0
     TRANSIENTTIME: float = 0.0
@@ -197,21 +207,21 @@ class ChannelTransmissionLosses(BaseModel):
     CHANPSIB: float = 0.0
 
 
-class RestartMode(BaseModel):
+class RestartMode(CardGroup):
     RESTARTMODE: OptRestartMode = OptRestartMode.inactive
     RESTARTINTRVL: float | None = None  # hours; only read when RESTARTMODE writes restart files
     RESTARTDIR: FileDatabasePath = FileDatabasePath()
     RESTARTFILE: FileDatabasePath = FileDatabasePath()
 
 
-class ParallelMode(BaseModel):
+class ParallelMode(CardGroup):
     PARALLELMODE: OptParallelMode = OptParallelMode.parallel
     GRAPHOPTION: OptGraph = OptGraph.surfaceFlow
     GRAPHFILE: FileDatabasePath = FileDatabasePath()
     NUMPARTITIONS: int | None = None  # only read with PARALLELMODE 2 (partition only)
 
 
-class Modes(BaseModel):
+class Modes(CardGroup):
     channel_transmission_losses: ChannelTransmissionLosses = ChannelTransmissionLosses()
     restart: RestartMode = RestartMode()
     parallel: ParallelMode = ParallelMode()

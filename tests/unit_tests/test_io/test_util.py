@@ -106,3 +106,10 @@ def test_parse_in_file_leaves_out_a_card_that_is_followed_by_a_comment_or_the_en
     in_file.write_text('GRAPHFILE:  reach file\n## End\nRUNTIME:  hours\n12\nRESTARTFILE:  file')
 
     assert parse_in_file(in_file) == {'RUNTIME': '12'}
+
+
+def test_parse_in_file_keeps_a_value_that_starts_with_a_drive_letter(tmp_path):
+    in_file = tmp_path / 'model.in'
+    in_file.write_text('POINTFILENAME:  points file\nC:\\models\\mesh.points\n')
+
+    assert parse_in_file(in_file) == {'POINTFILENAME': 'C:\\models\\mesh.points'}
