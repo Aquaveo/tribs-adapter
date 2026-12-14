@@ -5,7 +5,7 @@ from pathlib import Path
 
 IN_CARD_PATTERN = "^(?![#]+)(?P<card>[A-Z0-9]+):?.*$"
 IN_CARD_PROG = re.compile(IN_CARD_PATTERN)
-IN_NEXT_CARD_PROG = re.compile(r'^[A-Z][A-Z0-9]*:')
+IN_NEXT_CARD_PROG = re.compile(r'^[A-Z][A-Z0-9]*:(\s|$)')
 
 
 def datetime_from_str(s: str) -> datetime | str:

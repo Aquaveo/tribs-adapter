@@ -4,7 +4,7 @@ import json
 import pytest
 
 from tribs_adapter.io import options
-from tribs_adapter.io.input_file import FileDatabasePath, tRIBSInput
+from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection, tRIBSInput
 from tribs_adapter.io.util import parse_in_file
 
 BENCHMARKS = ['salas_snow', 'cf01']
@@ -97,11 +97,66 @@ def test_to_input_file_writes_no_removed_card(tmp_path):
     assert set(REMOVED_CARDS).isdisjoint(written)
 
 
-def test_to_input_file_never_writes_the_word_none(tmp_path):
-    text = tRIBSInput().to_input_file(tmp_path / 'default.in').read_text()
+def _file_cards(model):
+    """The names of every file card of the model."""
+    cards = []
+    for name in type(model).model_fields:
+        value = getattr(model, name)
+        if tRIBSInput._is_group(value):
+            cards += _file_cards(value)
+        elif isinstance(value, (FileDatabasePath, FileDatabasePathCollection)):
+            cards.append(name)
+    return cards
 
-    values = [line.strip() for line in text.splitlines() if not line.startswith('#')]
-    assert 'None' not in values
+
+def test_to_input_file_never_writes_the_word_none(tmp_path):
+    # Every file card given as the word None, by each way a value gets into the model
+    file_cards = _file_cards(tRIBSInput())
+    from_file = tRIBSInput.from_flat_dict({card: 'None' for card in file_cards} | {'RESTARTINTRVL': 'None'}, 'a.in')
+    by_set_value = tRIBSInput()
+    for card in file_cards:
+        by_set_value.set_value(card, 'None')
+    from_json = tRIBSInput(modes={'parallel': {'GRAPHFILE': {'path': 'None'}}, 'restart': {'RESTARTFILE': 'None'}})
+
+    for tribs_input in (from_file, by_set_value, from_json, tRIBSInput()):
+        text = tribs_input.to_input_file(tmp_path / 'written.in').read_text()
+        assert 'None' not in [line.strip() for line in text.splitlines() if not line.startswith('#')]
+
+
+def test_the_word_none_on_a_card_that_needs_a_value_gives_its_default():
+    tribs_input = tRIBSInput.from_flat_dict({'RUNTIME': 'None', 'OPTSNOW': 'None'}, 'model.in')
+
+    assert tribs_input.run_parameters.time_variables.RUNTIME == tRIBSInput().run_parameters.time_variables.RUNTIME
+    assert tribs_input.run_options.OPTSNOW == tRIBSInput().run_options.OPTSNOW
+
+
+@pytest.mark.parametrize('card,value,written', [
+    ('PARALLELMODE', 0, '0'), ('GRAPHOPTION', '2', '2'), ('RUNTIME', '48', '48.0'),
+    ('GRAPHFILE', 'Output/model.reach', 'Output/model.reach'),
+    ('OUTFILENAME', 'Output/voronoi/model', 'Output/voronoi/model'),
+])
+def test_set_value_takes_the_raw_value_a_file_has(card, value, written, tmp_path):
+    tribs_input = tRIBSInput()
+
+    tribs_input.set_value(card, value)
+
+    assert _written_cards(tribs_input, tmp_path)[card] == written
+
+
+def test_set_value_refuses_an_option_value_tribs_6_does_not_have():
+    with pytest.raises(ValueError):
+        tRIBSInput().set_value('RAINSOURCE', 3)
+
+
+def test_files_filters_by_input_and_output():
+    tribs_input = tRIBSInput()
+    tribs_input.set_value('POINTFILENAME', 'Input/mesh.points')
+    tribs_input.set_value('OUTFILENAME', 'Output/voronoi/model')
+    modes = tRIBSInput.FilesMode
+
+    assert [card for card, _ in tribs_input.files(mode=modes.INPUT_ONLY)] == ['POINTFILENAME']
+    assert [card for card, _ in tribs_input.files(mode=modes.OUTPUT_ONLY)] == ['OUTFILENAME']
+    assert [card for card, _ in tribs_input.files()] == ['POINTFILENAME', 'OUTFILENAME']
 
 
 @pytest.mark.parametrize('card', ['SNOWFILENAME', 'RSPARAMFILE', 'DYNVARFILE'])
@@ -216,5 +271,6 @@ def test_the_defaults_are_valid_tribs_6_option_values():
 def test_an_option_card_takes_the_tribs_6_values_and_no_other(card, valid):
     for value in valid:
         assert tRIBSInput.from_flat_dict({card: str(value)}, 'model.in').get_value(card) == value
-    with pytest.raises(ValueError):
-        tRIBSInput.from_flat_dict({card: str(max(valid) + 1)}, 'model.in')
+    for value in (min(valid) - 1, max(valid) + 1):
+        with pytest.raises(ValueError):
+            tRIBSInput.from_flat_dict({card: str(value)}, 'model.in')
