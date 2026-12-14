@@ -192,9 +192,10 @@ def main(
         current_test_folder(temp_dir.name)
         tool.run_tool(arguments)
 
-        # Get plot data
-        meshb_path = f'{temp_dir.name}/{tin_dataset_name}_connectivity.meshb'
-        reach_path = f'{temp_dir.name}/{tin_dataset_name}_{opt_name}_{num_processor}nodes.reach'
+        # Get plot data (the tool names its outputs after the .points file, not the dataset)
+        file_base = os.path.splitext(os.path.basename(points_file_path))[0]
+        meshb_path = f'{temp_dir.name}/{file_base}_connectivity.meshb'
+        reach_path = f'{temp_dir.name}/{file_base}_{opt_name}_{num_processor}nodes.reach'
         df_meshb = pd.read_csv(
             meshb_path, skiprows=[0, 1], delimiter=' ', usecols=[0, 1], names=['reach_id', 'point_count']
         )

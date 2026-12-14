@@ -47,7 +47,7 @@ def main(
             raise RuntimeError(f"There's no .reach file in the dataset with id {dataset_id}")
 
         df = pd.read_csv(reach_filepath, delimiter=' ', names=['proc_id', 'reach_id'])
-        num_procs = int(df['proc_id'].max())
+        num_procs = int(df['proc_id'].max()) + 1
         workflow.set_attribute('preprocess_parallel_partition_output', {'num_procs': num_procs})
 
         print(f"Finish preprocessing the parallel partitioning dataset {dataset_name}")
