@@ -10,6 +10,7 @@ import pydantic
 from pytest_unordered import unordered
 from sqlalchemy.orm import object_session
 
+from tribs_adapter.app_users import TribsOrganization
 from tribs_adapter.resources import Scenario, Dataset, Project, Realization
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection
@@ -283,6 +284,42 @@ def test_scenario_init_no_input_file(db_session, project_with_fdb, recwarn):
     scenario.init(project=project_with_fdb, )
 
     assert scenario.input_file is not None
+
+
+def make_organization(db_session, name):
+    organization = TribsOrganization(name=name, license=TribsOrganization.LICENSES.STANDARD)
+    db_session.add(organization)
+    db_session.commit()
+    return organization
+
+
+def test_scenario_new_takes_project_organizations(db_session, project_with_fdb):
+    organization = make_organization(db_session, 'Project Organization')
+    project_with_fdb.organizations.append(organization)
+    db_session.commit()
+
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+
+    assert scenario.organizations == [organization]
+
+
+def test_scenario_init_keeps_own_organizations(db_session, project_with_fdb):
+    project_with_fdb.organizations.append(make_organization(db_session, 'Project Organization'))
+    own_organization = make_organization(db_session, 'Scenario Organization')
+    scenario = Scenario(name='Test Scenario', description='', created_by='_staff')
+    scenario.organizations.append(own_organization)
+    db_session.add(scenario)
+    db_session.commit()
+
+    scenario.init(project=project_with_fdb)
+
+    assert scenario.organizations == [own_organization]
 
 
 def test_scenario_init_invalid_input_file(db_session, project_with_fdb, files_dir):
@@ -601,6 +638,59 @@ def test_scenario_link_dataset(scenario_with_input_file, dataset_with_files, rec
 
     assert dataset in scenario.linked_datasets
     assert scenario.input_file.get_value('INPUTDATAFILE').resource_id == dataset.id
+    assert scenario.srid == 32613  # an existing SRID is kept
+
+
+def test_scenario_link_tin_sets_missing_srid(db_session, project_with_fdb, dataset_with_files, recwarn):
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+    assert scenario.srid is None
+
+    scenario.link_dataset(dataset_with_files, 'INPUTDATAFILE')
+    db_session.commit()
+    db_session.refresh(scenario)
+
+    assert scenario.srid == 26913
+
+
+def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, files_dir, recwarn):
+    scenario = Scenario.new(
+        session=db_session,
+        name='Blank Scenario',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+    )
+    points = Dataset.new(
+        session=db_session,
+        name='Points',
+        description='',
+        created_by='_staff',
+        project=project_with_fdb,
+        dataset_type=Dataset.DatasetTypes.TRIBS_POINTS,
+        srid=26913,
+        items=(files_dir / 'datasets' / 'mesh').glob('salas.*'),
+    )
+
+    scenario.link_dataset(points, 'POINTFILENAME')
+    db_session.commit()
+
+    assert scenario.srid is None
+
+
+def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
+    scenario = scenario_with_input_file  # SRID 32613; the TIN has 26913
+
+    with caplog.at_level('WARNING', logger='tribs_adapter.resources.scenario'):
+        scenario.link_dataset(dataset_with_files, 'INPUTDATAFILE')
+
+    assert scenario.srid == 32613
+    assert 'has SRID 32613 but its TIN' in caplog.text
 
 
 def test_scenario_link_dataset_different_projects(scenario_with_project, minimal_dataset, recwarn):
