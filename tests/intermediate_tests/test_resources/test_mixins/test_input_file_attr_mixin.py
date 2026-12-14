@@ -1,7 +1,7 @@
 import pytest
 
 from tribs_adapter.resources import Scenario, Realization
-from tribs_adapter.io import tRIBSInput
+from tribs_adapter.io.legacy import tRIBSInput
 
 
 def test_scenario_input_file_property(minimal_scenario, smallbasin_resource_paths):

@@ -3,7 +3,7 @@ import warnings
 import pytest
 from sqlalchemy.orm import object_session
 
-from tribs_adapter.io import tRIBSInput
+from tribs_adapter.io.legacy import tRIBSInput
 from tribs_adapter.resources import Scenario, Dataset, Realization
 
 
