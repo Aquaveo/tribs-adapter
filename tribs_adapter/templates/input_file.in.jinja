@@ -1,0 +1,451 @@
+##############################################################################
+##
+##                    tRIBS Distributed Hydrologic Model
+##
+##              TIN-based Real-time Integrated Basin Simulator
+##                       Ralph M. Parsons Laboratory
+##                  Massachusetts Institute of Technology
+##
+##############################################################################
+
+##=========================================================================
+##
+##
+##			Section 1: Model Run Parameters
+##
+##
+##=========================================================================
+
+## Time Variables
+## --------------
+
+STARTDATE:                Starting time (MM/DD/YYYY/HH/MM)
+{{ run_parameters.time_variables.STARTDATE.strftime('%m/%d/%Y/%H/%M') if run_parameters.time_variables.STARTDATE else '' }}
+
+RUNTIME:                  Simulation length in hours
+{{ run_parameters.time_variables.RUNTIME }}
+
+TIMESTEP:                 Unsaturated zone computational time step (mins)
+{{ run_parameters.time_variables.TIMESTEP }}
+
+GWSTEP:                   Saturated zone computational time step (mins)
+{{ run_parameters.time_variables.GWSTEP }}
+
+METSTEP:                  Meteorological data time step (mins)
+{{ run_parameters.time_variables.METSTEP }}
+
+RAININTRVL:               Time interval in rainfall input (hours)
+{{ run_parameters.time_variables.RAININTRVL }}
+
+OPINTRVL:                 Output interval (hours)
+{{ run_parameters.time_variables.OPINTRVL }}
+
+SPOPINTRVL:               Spatial output interval (hours)
+{{ run_parameters.time_variables.SPOPINTRVL }}
+
+INTSTORMMAX:              Interstorm interval (hours)
+{{ run_parameters.time_variables.INTSTORMMAX }}
+
+RAINSEARCH:               Rainfall search interval (hours)
+{{ run_parameters.time_variables.RAINSEARCH }}
+
+## Routing Variables
+## -----------------
+
+BASEFLOW:                 Baseflow discharge (m3/s)
+{{ run_parameters.routing_variables.BASEFLOW }}
+
+KINEMVELCOEF:             Kinematic routing velocity coefficient
+{{ run_parameters.routing_variables.KINEMVELCOEF }}
+
+FLOWEXP:                  Nonlinear discharge coefficient
+{{ run_parameters.routing_variables.FLOWEXP }}
+
+CHANNELROUGHNESS:         Uniform channel roughness value
+{{ run_parameters.routing_variables.CHANNELROUGHNESS }}
+
+CHANNELWIDTH:             Uniform channel width  (meters)
+{{ run_parameters.routing_variables.CHANNELWIDTH }}
+
+CHANNELWIDTHCOEFF:        Coefficient in width-area relationship
+{{ run_parameters.routing_variables.CHANNELWIDTHCOEFF }}
+
+CHANNELWIDTHEXPNT:        Exponent in width-area relationship
+{{ run_parameters.routing_variables.CHANNELWIDTHEXPNT }}
+
+CHANNELWIDTHFILE:         Filename that contains channel widths
+{{ run_parameters.routing_variables.CHANNELWIDTHFILE.path }}
+
+
+##=========================================================================
+##
+##
+##			Section 2: Model Run Options
+##
+##
+##  OPTMESHINPUT:         1  tMesh data
+##                        2  Point Triangulator
+##
+##  RAINSOURCE:           1  Gridded Rainfall
+##                        2  Rain gauges
+##
+##  OPTEVAPOTRANS:        0  Inactive evapotranspiration
+##                        1  Penman-Monteith method
+##                        2  Pan evaporation measurements
+##
+##  OPTSNOW:              0  Inactive snow module
+##                        1  Single layer snow module
+##
+##  HILLALBOPT:           0  Snow albedo for hillslopes
+##                        1  Land-cover albedo for hillslopes
+##                        2  Dynamic albedo for hillslopes
+##
+##  OPTRADSHELT:          0  Local controls on shortwave radiation
+##                        1  Remote controls on diffuse shortwave
+##                        2  Remote controls on entire shortwave
+##                        3  No sheltering
+##
+##  OPTINTERCEPT:         0  Inactive interception
+##                        1  Canopy water balance method
+##
+##  OPTLANDUSE:           0  ID Map with Lookup Table (LANDTABLENAME, LANDMAPNAME)
+##                        1  Dynamic updating of gridded parameter maps, ID Map & Table for non-gridded parameters (LUGRID)
+##                        2  Static gridded parameter maps, ID Map & Table for non-gridded parameters (LUGRID)
+##
+##  OPTLUINTERP:          0  Constant (previous) values between land cover
+##                        1  Linear interpolation between land cover
+##
+##  GFLUXOPTION:          0  Inactive ground heat flux
+##                        1  Temperature gradient method
+##                        2  Force-Restore method
+##
+##  METDATAOPTION:        0  Inactive meteorological data
+##                        1  Weather station point data
+##                        2  Gridded meteorological data
+##
+##  OPTBEDROCK:           0  Uniform bedrock depth (DEPTHTOBEDROCK)
+##                        1  Spatial grid of bedrock depth (BEDROCKFILE)
+##
+##  WIDTHINTERPOLATION:   0  Interpolate between measured and observed
+##                        1  Interpolate only between measured
+##
+##  OPTGWFILE:            0  Resample ASCII grid file in GWATERFILE
+##                        1  Read in Voronoi polygon file with GW levels
+##
+##  OPTGROUNDWATER:       0  Inactive groundwater module
+##                        1  Active groundwater module
+##
+##  OPTSPATIAL:           0  Inactive spatial outputs
+##                        1  Active spatial outputs at interval SPOPINTRVL
+##
+##  OPTRUNON:             0  Inactive runon module
+##                        1  Active runon module [IN DEVELOPMENT]
+##
+##  OPTRESERVOIR:         0  Inactive reservoir routing module
+##                        1  Active level pool reservoir routing module
+##
+##  OPTSOILTYPE:          0  ID Map with Lookup Table (SOILTABLENAME, SOILMAPNAME)
+##                        1  Static gridded parameter maps, ID Map & Table for non-gridded parameters (SCGRID)
+##
+##  OPTPERCOLATION:       0  Inactive channel transmission losses
+##                        1  Constant loss method
+##                        2  Transient loss method
+##                        3  Green-Ampt loss method [IN DEVELOPMENT]
+##
+##=========================================================================
+
+OPTMESHINPUT:             Mesh input data option
+{{ run_options.OPTMESHINPUT.value }}
+
+RAINSOURCE:               Rainfall data source option
+{{ run_options.RAINSOURCE.value }}
+
+OPTEVAPOTRANS:            Option for evapoTranspiration scheme
+{{ run_options.OPTEVAPOTRANS.value }}
+
+OPTSNOW:                  Option for snow module
+{{ run_options.OPTSNOW.value }}
+
+HILLALBOPT:               Option for albedo of surrounding hillslopes
+{{ run_options.HILLALBOPT.value }}
+
+OPTRADSHELT:              Option for local and remote radiation sheltering
+{{ run_options.OPTRADSHELT.value }}
+
+OPTINTERCEPT:             Option for interception scheme
+{{ run_options.OPTINTERCEPT.value }}
+
+OPTLANDUSE:               Option for static or dynamic land cover
+{{ run_options.OPTLANDUSE.value }}
+
+OPTLUINTERP:              Option for interpolation of land cover
+{{ run_options.OPTLUINTERP.value }}
+
+GFLUXOPTION:              Option for ground heat flux
+{{ run_options.GFLUXOPTION.value }}
+
+METDATAOPTION:            Option for meteorological data
+{{ run_options.METDATAOPTION.value }}
+
+OPTBEDROCK:               Option for uniform or variable depth
+{{ run_options.OPTBEDROCK.value }}
+
+WIDTHINTERPOLATION:       Option for interpolating width values
+{{ run_options.WIDTHINTERPOLATION.value }}
+
+OPTGWFILE:                Option for groundwater initial file
+{{ run_options.OPTGWFILE.value }}
+
+OPTGROUNDWATER:           Option for groundwater module
+{{ run_options.OPTGROUNDWATER.value }}
+
+OPTSPATIAL:               Option for writing spatial outputs
+{{ files_and_pathnames.output_data.OPTSPATIAL.value }}
+
+OPTRUNON:                 Option for runon in overland flow paths
+{{ run_options.OPTRUNON.value }}
+
+OPTRESERVOIR:             Option for level pool reservoir routing
+{{ run_options.OPTRESERVOIR.value }}
+
+OPTSOILTYPE:              Option for soil input type
+{{ run_options.OPTSOILTYPE.value }}
+
+OPTPERCOLATION:           Option for percolation losses from channels
+{{ run_options.OPTPERCOLATION.value }}
+
+
+##=========================================================================
+##
+##
+##			Section 3: Model Input Files and Pathnames
+##
+##
+##=========================================================================
+
+## Mesh Generation
+## ---------------
+
+INPUTDATAFILE:            tMesh input file base name for Mesh files, see OPTMESHINPUT
+{{ files_and_pathnames.mesh_generation.INPUTDATAFILE.path }}
+
+POINTFILENAME:            tMesh input file name Points files, see OPTMESHINPUT
+{{ files_and_pathnames.mesh_generation.POINTFILENAME.path }}
+
+## Resampling Grids
+## ----------------
+
+SOILTABLENAME:            Soil parameter reference table (*.sdt), see OPTSOILTYPE
+{{ files_and_pathnames.resampling_grids.SOILTABLENAME.path }}
+
+SOILMAPNAME:              Soil texture ASCII grid (*.soi), see OPTSOILTYPE
+{{ files_and_pathnames.resampling_grids.SOILMAPNAME.path }}
+
+LANDTABLENAME:            Land use parameter reference table, see OPTLANDUSE
+{{ files_and_pathnames.resampling_grids.LANDTABLENAME.path }}
+
+LANDMAPNAME:              Land use ASCII grid (*.lan), see OPTLANDUSE
+{{ files_and_pathnames.resampling_grids.LANDMAPNAME.path }}
+
+GWATERFILE:               Ground water ASCII grid (*iwt), see OPTGWFILE
+{{ files_and_pathnames.resampling_grids.GWATERFILE.path }}
+
+DEMFILE:                  DEM ASCII grid for sky and land view factors (*.dem), see OPTRADSHELT
+{{ files_and_pathnames.resampling_grids.DEMFILE.path }}
+
+RAINFILE:                 Base name of the radar ASCII grid, see RAINSOURCE
+{{ files_and_pathnames.resampling_grids.RAINFILE.path }}
+
+RAINEXTENSION:            Extension for the radar ASCII grid, see RAINSOURCE
+{{ files_and_pathnames.resampling_grids.RAINEXTENSION }}
+
+RAINDISTRIBUTION:         Precipitation distributed as provided or mean areal precipitation, see RAINSOURCE
+{{ files_and_pathnames.resampling_grids.RAINDISTRIBUTION.value }}
+
+DEPTHTOBEDROCK:           Uniform depth to bedrock (meters), see OPTBEDROCK
+{{ files_and_pathnames.resampling_grids.DEPTHTOBEDROCK }}
+
+BEDROCKFILE:              Bedrock depth ASCII grid (*.brd), see OPTBEDROCK
+{{ files_and_pathnames.resampling_grids.BEDROCKFILE.path }}
+
+LUGRID:                   Land cover grid data file (*.gdf), see OPTLANDUSE
+{{ files_and_pathnames.resampling_grids.LUGRID.path }}
+
+SCGRID:                   Soil cover grid data file (*.gdf), see OPTSOILTYPE
+{{ files_and_pathnames.resampling_grids.SCGRID.path }}
+
+
+## Meteorological Variables
+## ------------------------
+
+TLINKE:                   Atmospheric turbidity parameter
+{{ run_parameters.meteorological_variables.TLINKE }}
+
+TEMPLAPSE:                Temperature lapse rate
+{{ run_parameters.meteorological_variables.TEMPLAPSE }}
+
+PRECLAPSE:                Precipitation lapse rate
+{{ run_parameters.meteorological_variables.PRECLAPSE }}
+
+{% if run_parameters.meteorological_variables.UTCOFFSET is not none %}UTCOFFSET:                UTC (GMT) offset of the watershed centroid, used for solar position calculations (hours)
+{{ run_parameters.meteorological_variables.UTCOFFSET }}
+{% endif %}
+
+{% if run_parameters.meteorological_variables.CENTROIDLAT is not none %}CENTROIDLAT:              Latitude of the watershed centroid, used for solar position calculations (decimal degrees)
+{{ run_parameters.meteorological_variables.CENTROIDLAT }}
+{% endif %}
+
+{% if run_parameters.meteorological_variables.CENTROIDLONG is not none %}CENTROIDLONG:             Longitude of the watershed centroid, used for solar position calculations (decimal degrees)
+{{ run_parameters.meteorological_variables.CENTROIDLONG }}
+{% endif %}
+
+## Meteorological Data
+## -------------------
+
+HYDROMETSTATIONS:         Hydrometeorological station file (*.sdf), see METDATAOPTION
+{{ files_and_pathnames.meteorological_data.HYDROMETSTATIONS.path }}
+
+HYDROMETGRID:             Hydrometeorological grid data file (*.gdf), see METDATAOPTION
+{{ files_and_pathnames.meteorological_data.HYDROMETGRID.path }}
+
+GAUGESTATIONS:            Rain Gauge station file (*.sdf), see RAINSOURCE
+{{ files_and_pathnames.meteorological_data.GAUGESTATIONS.path }}
+
+## Output Data
+## -----------
+
+OUTFILENAME:              Filepath and base name of model outputs
+{{ files_and_pathnames.output_data.OUTFILENAME.path }}
+
+NODEOUTPUTLIST:           Filename with Nodes for Dynamic Output (*.nol)
+{{ files_and_pathnames.output_data.NODEOUTPUTLIST.path }}
+
+HYDRONODELIST:            Filename with Nodes for HydroModel Output (*.nol)
+{{ files_and_pathnames.output_data.HYDRONODELIST.path }}
+
+OUTLETNODELIST:           Filename with Interior Nodes for  Output (*.nol)
+{{ files_and_pathnames.output_data.OUTLETNODELIST.path }}
+
+{% if files_and_pathnames.output_data.DYNVARFILE.path %}DYNVARFILE:               File naming the variables written to the spatial output
+{{ files_and_pathnames.output_data.DYNVARFILE.path }}
+{% endif %}
+
+## Module Input Files
+## ------------------
+
+RESPOLYGONID:             Path to file of node IDs representing reservoirs, see OPTRESERVOIR
+{{ files_and_pathnames.reservoir_data.RESPOLYGONID.path }}
+
+RESDATA:                  Path to file of elevation-discharge-storage information for each type of reservoir, see OPTRESERVOIR
+{{ files_and_pathnames.reservoir_data.RESDATA.path }}
+
+{% if files_and_pathnames.module_data.SNOWFILENAME.path %}SNOWFILENAME:             Snow parameter reference file (*.spf), see OPTSNOW
+{{ files_and_pathnames.module_data.SNOWFILENAME.path }}
+{% endif %}
+
+{% if files_and_pathnames.module_data.RSPARAMFILE.path %}RSPARAMFILE:              Stomatal resistance parameter file, see OPTEVAPOTRANS
+{{ files_and_pathnames.module_data.RSPARAMFILE.path }}
+{% endif %}
+
+
+##=========================================================================
+##
+##
+##			Section 4: Model Modes
+##
+##
+##=========================================================================
+
+## Channel Transmission Losses
+## ---------------------------
+
+CHANNELCONDUCTIVITY:      Conductivity in channel for all methods (mm/hr)
+{{ modes.channel_transmission_losses.CHANNELCONDUCTIVITY }}
+
+TRANSIENTCONDUCTIVITY:    Conductivity in channel during transient period in (mm/hr)
+{{ modes.channel_transmission_losses.TRANSIENTCONDUCTIVITY }}
+
+TRANSIENTTIME:            Time until transient period ends (hours)
+{{ modes.channel_transmission_losses.TRANSIENTTIME }}
+
+CHANNELPOROSITY:          Porosity in channel
+{{ modes.channel_transmission_losses.CHANNELPOROSITY }}
+
+CHANPOREINDEX:            Channel pore index in channel
+{{ modes.channel_transmission_losses.CHANPOREINDEX }}
+
+CHANPSIB:                 Matric potential in channel
+{{ modes.channel_transmission_losses.CHANPSIB }}
+
+
+##=========================================================================
+##
+##
+##			Section 5: Restart Mode Options
+##
+##
+##  RESTARTMODE:   0  No reading or writing of restart
+##                 1  Write files (only for initial runs)
+##                 2  Read file only (to start at some specified time)
+##                 3  Read a restart file and continue to write
+##
+##=========================================================================
+
+RESTARTMODE:              Restart Mode Option
+{{ modes.restart.RESTARTMODE.value }}
+
+{% if modes.restart.RESTARTINTRVL is not none %}RESTARTINTRVL:            Time set for restart output (hours)
+{{ modes.restart.RESTARTINTRVL }}
+{% endif %}
+
+RESTARTDIR:               Path of directory for restart output
+{{ modes.restart.RESTARTDIR.path }}
+
+RESTARTFILE:              Actual file to restart a run
+{{ modes.restart.RESTARTFILE.path }}
+
+##=========================================================================
+##
+##
+##			Section 6: Parallel Mode Options
+##
+##
+##  PARALLELMODE:   0  Run in serial mode
+##                  1  Run in parallel mode
+##                  2  Generate partition only with summary statistics
+##
+##  GRAPHOPTION:    Reach-graph partitioning method (used to generate the
+##                  partition when no GRAPHFILE exists yet):
+##                  0  SurfaceFlow (SF): flow edges only
+##                  1  Surface-Subsurface Flow (SSF): flow + subsurface flux
+##                  2  Surface-Subsurface Flow w/ Headwaters (SSF-H):
+##                     SSF plus balancing of headwater reaches
+##
+##  GRAPHFILE:      Path to the reach graph file. If the file exists it is
+##                  read; if it does not, tRIBS generates the partition
+##                  in-process with METIS (using GRAPHOPTION above) and
+##                  writes for reuse. The partition is always sized
+##                  to the number of MPI processes.
+##
+##=========================================================================
+
+PARALLELMODE:             Serial Mode, Parallel, or Partitioning Mode Option
+{{ modes.parallel.PARALLELMODE.value }}
+
+GRAPHOPTION:              Reach partitioning method
+{{ modes.parallel.GRAPHOPTION.value }}
+
+GRAPHFILE:                Reach connectivity filename
+{{ modes.parallel.GRAPHFILE.path }}
+
+{% if modes.parallel.NUMPARTITIONS is not none %}NUMPARTITIONS:            Number of partitions to generate, see PARALLELMODE 2
+{{ modes.parallel.NUMPARTITIONS }}
+{% endif %}
+
+##=========================================================================
+##
+##
+##				End
+##
+##
+##=========================================================================

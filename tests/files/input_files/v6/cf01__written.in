@@ -1,0 +1,443 @@
+##############################################################################
+##
+##                    tRIBS Distributed Hydrologic Model
+##
+##              TIN-based Real-time Integrated Basin Simulator
+##                       Ralph M. Parsons Laboratory
+##                  Massachusetts Institute of Technology
+##
+##############################################################################
+
+##=========================================================================
+##
+##
+##			Section 1: Model Run Parameters
+##
+##
+##=========================================================================
+
+## Time Variables
+## --------------
+
+STARTDATE:                Starting time (MM/DD/YYYY/HH/MM)
+01/01/2020/00/00
+
+RUNTIME:                  Simulation length in hours
+24.0
+
+TIMESTEP:                 Unsaturated zone computational time step (mins)
+3.75
+
+GWSTEP:                   Saturated zone computational time step (mins)
+30.0
+
+METSTEP:                  Meteorological data time step (mins)
+60.0
+
+RAININTRVL:               Time interval in rainfall input (hours)
+1.0
+
+OPINTRVL:                 Output interval (hours)
+1.0
+
+SPOPINTRVL:               Spatial output interval (hours)
+6.0
+
+INTSTORMMAX:              Interstorm interval (hours)
+1000.0
+
+RAINSEARCH:               Rainfall search interval (hours)
+24.0
+
+## Routing Variables
+## -----------------
+
+BASEFLOW:                 Baseflow discharge (m3/s)
+0.2
+
+KINEMVELCOEF:             Kinematic routing velocity coefficient
+3.0
+
+FLOWEXP:                  Nonlinear discharge coefficient
+0.3
+
+CHANNELROUGHNESS:         Uniform channel roughness value
+0.15
+
+CHANNELWIDTH:             Uniform channel width  (meters)
+12.0
+
+CHANNELWIDTHCOEFF:        Coefficient in width-area relationship
+2.3
+
+CHANNELWIDTHEXPNT:        Exponent in width-area relationship
+0.54
+
+CHANNELWIDTHFILE:         Filename that contains channel widths
+
+
+
+##=========================================================================
+##
+##
+##			Section 2: Model Run Options
+##
+##
+##  OPTMESHINPUT:         1  tMesh data
+##                        2  Point Triangulator
+##
+##  RAINSOURCE:           1  Gridded Rainfall
+##                        2  Rain gauges
+##
+##  OPTEVAPOTRANS:        0  Inactive evapotranspiration
+##                        1  Penman-Monteith method
+##                        2  Pan evaporation measurements
+##
+##  OPTSNOW:              0  Inactive snow module
+##                        1  Single layer snow module
+##
+##  HILLALBOPT:           0  Snow albedo for hillslopes
+##                        1  Land-cover albedo for hillslopes
+##                        2  Dynamic albedo for hillslopes
+##
+##  OPTRADSHELT:          0  Local controls on shortwave radiation
+##                        1  Remote controls on diffuse shortwave
+##                        2  Remote controls on entire shortwave
+##                        3  No sheltering
+##
+##  OPTINTERCEPT:         0  Inactive interception
+##                        1  Canopy water balance method
+##
+##  OPTLANDUSE:           0  ID Map with Lookup Table (LANDTABLENAME, LANDMAPNAME)
+##                        1  Dynamic updating of gridded parameter maps, ID Map & Table for non-gridded parameters (LUGRID)
+##                        2  Static gridded parameter maps, ID Map & Table for non-gridded parameters (LUGRID)
+##
+##  OPTLUINTERP:          0  Constant (previous) values between land cover
+##                        1  Linear interpolation between land cover
+##
+##  GFLUXOPTION:          0  Inactive ground heat flux
+##                        1  Temperature gradient method
+##                        2  Force-Restore method
+##
+##  METDATAOPTION:        0  Inactive meteorological data
+##                        1  Weather station point data
+##                        2  Gridded meteorological data
+##
+##  OPTBEDROCK:           0  Uniform bedrock depth (DEPTHTOBEDROCK)
+##                        1  Spatial grid of bedrock depth (BEDROCKFILE)
+##
+##  WIDTHINTERPOLATION:   0  Interpolate between measured and observed
+##                        1  Interpolate only between measured
+##
+##  OPTGWFILE:            0  Resample ASCII grid file in GWATERFILE
+##                        1  Read in Voronoi polygon file with GW levels
+##
+##  OPTGROUNDWATER:       0  Inactive groundwater module
+##                        1  Active groundwater module
+##
+##  OPTSPATIAL:           0  Inactive spatial outputs
+##                        1  Active spatial outputs at interval SPOPINTRVL
+##
+##  OPTRUNON:             0  Inactive runon module
+##                        1  Active runon module [IN DEVELOPMENT]
+##
+##  OPTRESERVOIR:         0  Inactive reservoir routing module
+##                        1  Active level pool reservoir routing module
+##
+##  OPTSOILTYPE:          0  ID Map with Lookup Table (SOILTABLENAME, SOILMAPNAME)
+##                        1  Static gridded parameter maps, ID Map & Table for non-gridded parameters (SCGRID)
+##
+##  OPTPERCOLATION:       0  Inactive channel transmission losses
+##                        1  Constant loss method
+##                        2  Transient loss method
+##                        3  Green-Ampt loss method [IN DEVELOPMENT]
+##
+##=========================================================================
+
+OPTMESHINPUT:             Mesh input data option
+2
+
+RAINSOURCE:               Rainfall data source option
+2
+
+OPTEVAPOTRANS:            Option for evapoTranspiration scheme
+1
+
+OPTSNOW:                  Option for snow module
+1
+
+HILLALBOPT:               Option for albedo of surrounding hillslopes
+2
+
+OPTRADSHELT:              Option for local and remote radiation sheltering
+0
+
+OPTINTERCEPT:             Option for interception scheme
+1
+
+OPTLANDUSE:               Option for static or dynamic land cover
+1
+
+OPTLUINTERP:              Option for interpolation of land cover
+0
+
+GFLUXOPTION:              Option for ground heat flux
+2
+
+METDATAOPTION:            Option for meteorological data
+1
+
+OPTBEDROCK:               Option for uniform or variable depth
+1
+
+WIDTHINTERPOLATION:       Option for interpolating width values
+0
+
+OPTGWFILE:                Option for groundwater initial file
+0
+
+OPTGROUNDWATER:           Option for groundwater module
+1
+
+OPTSPATIAL:               Option for writing spatial outputs
+1
+
+OPTRUNON:                 Option for runon in overland flow paths
+0
+
+OPTRESERVOIR:             Option for level pool reservoir routing
+0
+
+OPTSOILTYPE:              Option for soil input type
+1
+
+OPTPERCOLATION:           Option for percolation losses from channels
+0
+
+
+##=========================================================================
+##
+##
+##			Section 3: Model Input Files and Pathnames
+##
+##
+##=========================================================================
+
+## Mesh Generation
+## ---------------
+
+INPUTDATAFILE:            tMesh input file base name for Mesh files, see OPTMESHINPUT
+
+
+POINTFILENAME:            tMesh input file name Points files, see OPTMESHINPUT
+Input/Mesh/cedar_1.points
+
+## Resampling Grids
+## ----------------
+
+SOILTABLENAME:            Soil parameter reference table (*.sdt), see OPTSOILTYPE
+Input/soils.sdt
+
+SOILMAPNAME:              Soil texture ASCII grid (*.soi), see OPTSOILTYPE
+Input/soil_classes.soi
+
+LANDTABLENAME:            Land use parameter reference table, see OPTLANDUSE
+Input/landuse.ldt
+
+LANDMAPNAME:              Land use ASCII grid (*.lan), see OPTLANDUSE
+Input/LC0101202000.asc
+
+GWATERFILE:               Ground water ASCII grid (*iwt), see OPTGWFILE
+Input/initialgw.iwt
+
+DEMFILE:                  DEM ASCII grid for sky and land view factors (*.dem), see OPTRADSHELT
+
+
+RAINFILE:                 Base name of the radar ASCII grid, see RAINSOURCE
+
+
+RAINEXTENSION:            Extension for the radar ASCII grid, see RAINSOURCE
+
+
+RAINDISTRIBUTION:         Precipitation distributed as provided or mean areal precipitation, see RAINSOURCE
+0
+
+DEPTHTOBEDROCK:           Uniform depth to bedrock (meters), see OPTBEDROCK
+10.0
+
+BEDROCKFILE:              Bedrock depth ASCII grid (*.brd), see OPTBEDROCK
+Input/bedrock_m.brd
+
+LUGRID:                   Land cover grid data file (*.gdf), see OPTLANDUSE
+landcover.gdf
+
+SCGRID:                   Soil cover grid data file (*.gdf), see OPTSOILTYPE
+scgrid.gdf
+
+
+## Meteorological Variables
+## ------------------------
+
+TLINKE:                   Atmospheric turbidity parameter
+2.0
+
+TEMPLAPSE:                Temperature lapse rate
+-0.0065
+
+PRECLAPSE:                Precipitation lapse rate
+0.0
+
+UTCOFFSET:                UTC (GMT) offset of the watershed centroid, used for solar position calculations (hours)
+-7.0
+
+
+CENTROIDLAT:              Latitude of the watershed centroid, used for solar position calculations (decimal degrees)
+34.633
+
+
+CENTROIDLONG:             Longitude of the watershed centroid, used for solar position calculations (decimal degrees)
+-111.563
+
+
+## Meteorological Data
+## -------------------
+
+HYDROMETSTATIONS:         Hydrometeorological station file (*.sdf), see METDATAOPTION
+Weather/weather_stations.sdf
+
+HYDROMETGRID:             Hydrometeorological grid data file (*.gdf), see METDATAOPTION
+
+
+GAUGESTATIONS:            Rain Gauge station file (*.sdf), see RAINSOURCE
+Rain/rain_stations.sdf
+
+## Output Data
+## -----------
+
+OUTFILENAME:              Filepath and base name of model outputs
+Output/voronoi/cedar_flats
+
+NODEOUTPUTLIST:           Filename with Nodes for Dynamic Output (*.nol)
+Input/pixel_nodes.nol
+
+HYDRONODELIST:            Filename with Nodes for HydroModel Output (*.nol)
+
+
+OUTLETNODELIST:           Filename with Interior Nodes for  Output (*.nol)
+Input/interior_outlets.nol
+
+
+
+## Module Input Files
+## ------------------
+
+RESPOLYGONID:             Path to file of node IDs representing reservoirs, see OPTRESERVOIR
+
+
+RESDATA:                  Path to file of elevation-discharge-storage information for each type of reservoir, see OPTRESERVOIR
+
+
+SNOWFILENAME:             Snow parameter reference file (*.spf), see OPTSNOW
+Input/snow.spf
+
+
+
+
+
+##=========================================================================
+##
+##
+##			Section 4: Model Modes
+##
+##
+##=========================================================================
+
+## Channel Transmission Losses
+## ---------------------------
+
+CHANNELCONDUCTIVITY:      Conductivity in channel for all methods (mm/hr)
+0.0
+
+TRANSIENTCONDUCTIVITY:    Conductivity in channel during transient period in (mm/hr)
+0.0
+
+TRANSIENTTIME:            Time until transient period ends (hours)
+0.0
+
+CHANNELPOROSITY:          Porosity in channel
+0.0
+
+CHANPOREINDEX:            Channel pore index in channel
+0.0
+
+CHANPSIB:                 Matric potential in channel
+0.0
+
+
+##=========================================================================
+##
+##
+##			Section 5: Restart Mode Options
+##
+##
+##  RESTARTMODE:   0  No reading or writing of restart
+##                 1  Write files (only for initial runs)
+##                 2  Read file only (to start at some specified time)
+##                 3  Read a restart file and continue to write
+##
+##=========================================================================
+
+RESTARTMODE:              Restart Mode Option
+0
+
+
+
+RESTARTDIR:               Path of directory for restart output
+
+
+RESTARTFILE:              Actual file to restart a run
+
+
+##=========================================================================
+##
+##
+##			Section 6: Parallel Mode Options
+##
+##
+##  PARALLELMODE:   0  Run in serial mode
+##                  1  Run in parallel mode
+##                  2  Generate partition only with summary statistics
+##
+##  GRAPHOPTION:    Reach-graph partitioning method (used to generate the
+##                  partition when no GRAPHFILE exists yet):
+##                  0  SurfaceFlow (SF): flow edges only
+##                  1  Surface-Subsurface Flow (SSF): flow + subsurface flux
+##                  2  Surface-Subsurface Flow w/ Headwaters (SSF-H):
+##                     SSF plus balancing of headwater reaches
+##
+##  GRAPHFILE:      Path to the reach graph file. If the file exists it is
+##                  read; if it does not, tRIBS generates the partition
+##                  in-process with METIS (using GRAPHOPTION above) and
+##                  writes for reuse. The partition is always sized
+##                  to the number of MPI processes.
+##
+##=========================================================================
+
+PARALLELMODE:             Serial Mode, Parallel, or Partitioning Mode Option
+1
+
+GRAPHOPTION:              Reach partitioning method
+0
+
+GRAPHFILE:                Reach connectivity filename
+
+
+
+
+##=========================================================================
+##
+##
+##				End
+##
+##
+##=========================================================================
