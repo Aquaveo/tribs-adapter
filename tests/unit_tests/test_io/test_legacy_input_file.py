@@ -5,8 +5,8 @@ from pydantic import BaseModel
 import pytest
 from pytest_unordered import unordered
 
-from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection
-from tribs_adapter.io.options import OptMeshInput, OptIntercept
+from tribs_adapter.io.legacy.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection
+from tribs_adapter.io.legacy.options import OptMeshInput, OptIntercept
 
 
 def compare_file_contents(out_file, expected_file):

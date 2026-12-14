@@ -8,7 +8,7 @@ from tethysext.atcore.models.app_users import Resource
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
-from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath
+from tribs_adapter.io.legacy.input_file import tRIBSInput, FileDatabasePath
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 

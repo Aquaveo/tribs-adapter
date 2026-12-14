@@ -9,7 +9,7 @@ from pydantic import UUID4, BaseModel, BeforeValidator, model_validator
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
-from tribs_adapter.io.options import (
+from tribs_adapter.io.legacy.options import (
     OptBedrock, OptConvertData, OptEvapTrans, OptForecastMode, OptGFlux, OptGraph, OptGroundwater, OptGwFile, OptHeader,
     OptHillAlbedo, OptIntercept, OptInterhydro, OptLanduse, OptLuInterp, OptMeshInput, OptMetData, OptParallelMode,
     OptPercolation, OptRadShelt, OptRainDistribution, OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon,
@@ -376,7 +376,7 @@ class tRIBSInput(BaseModel):
 
         # Export model data to Python dict for template context
         context = self.model_dump()
-        rendered = renderer.render('input_file.in.jinja', context)
+        rendered = renderer.render("legacy_input_file.in.jinja", context)
         with open(path, 'w') as f:
             f.write(rendered)
         return path

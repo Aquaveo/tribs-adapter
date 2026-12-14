@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pytest_unordered import unordered
 
-from tribs_adapter.io.options import (
+from tribs_adapter.io.legacy.options import (
     OptBedrock, OptConvertData, OptEvapTrans, OptForecastMode, OptGFlux, OptGraph, OptGroundwater, OptGwFile, OptHeader,
     OptHillAlbedo, OptIntercept, OptInterhydro, OptLanduse, OptLuInterp, OptMeshInput, OptMetData, OptParallelMode,
     OptPercolation, OptRadShelt, OptRainDistribution, OptRainSource, OptReservoir, OptRestartMode, OptRunon, OptSnow,
