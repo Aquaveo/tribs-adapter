@@ -5,7 +5,7 @@ import pytest
 
 from tribs_adapter.io import options
 from tribs_adapter.io.input_file import (
-    FileDatabasePath, FileDatabasePathCollection, LegacyInputFileError, find_legacy_cards, tRIBSInput
+    FileDatabasePath, FileDatabasePathCollection, InputFileError, LegacyInputFileError, find_legacy_cards, tRIBSInput
 )
 from tribs_adapter.io.legacy import input_file as tribs_5
 from tribs_adapter.io.util import parse_in_file
@@ -285,6 +285,8 @@ def test_an_option_card_takes_the_tribs_6_values_and_no_other(card, valid):
     ({'RAINSOURCE': '3'}, ['RAINSOURCE 3']),
     ({'OPTINTERCEPT': '2'}, ['OPTINTERCEPT 2']),
     ({'OPTEVAPOTRANS': '4'}, ['OPTEVAPOTRANS 4']),
+    ({'OPTMESHINPUT': ' 8.0 '}, ['OPTMESHINPUT 8.0']),
+    ({'RAINSOURCE': '3  # gauges'}, ['RAINSOURCE 3']),
     ({'OUTHYDROFILENAME': 'Output/hyd/model'}, ['OUTHYDROFILENAME']),
     ({'OPTHEADER': '1', 'OPTVIZ': '0', 'CONVERTDATA': '0'}, ['OPTHEADER', 'OPTVIZ', 'CONVERTDATA']),
     ({'STOCHASTICMODE': '0', 'FORECASTMODE': '0'}, ['STOCHASTICMODE', 'FORECASTMODE']),
@@ -297,6 +299,7 @@ def test_find_legacy_cards_names_what_only_a_tribs_5_file_has(cards, found):
     {'OPTMESHINPUT': '2', 'RAINSOURCE': '2', 'OPTINTERCEPT': '1', 'OPTEVAPOTRANS': '2'},
     {'OUTHYDROFILENAME': 'None', 'OPTHEADER': ''},
     {'RUNTIME': '12'},
+    {'OPTMESHINPUT': 'two', 'RAINSOURCE': '\u00b2'},
 ])
 def test_find_legacy_cards_finds_nothing_in_a_tribs_6_file(cards):
     assert find_legacy_cards(cards) == []
@@ -371,3 +374,15 @@ def test_paths_from_xdf_reads_a_grid_file(tmp_path):
     paths = tRIBSInput().paths_from_xdf(tmp_path, gdf)
 
     assert sorted(path.name for path in paths) == ['LA.asc', 'VH010120.asc', 'VH010220.asc']
+
+
+@pytest.mark.parametrize('name,content', [
+    ('stations.sdf', '1 1\n1 Weather/a.mdf 34.36 -106.69 344471 1569 9\n'),
+    ('grids.gdf', '5\n34.5 -106.7 -7\nVH grids/VH asc\n'),
+    ('grids.gdf', 'Variable,BasePath,FileExtension\nVH,grids/VH\n'),
+])
+def test_paths_from_xdf_refuses_a_file_that_is_not_in_the_tribs_6_format(name, content, tmp_path):
+    (tmp_path / name).write_text(content)
+
+    with pytest.raises(InputFileError, match=f'of "{name}" does not have the'):
+        tRIBSInput().paths_from_xdf(tmp_path, tmp_path / name)

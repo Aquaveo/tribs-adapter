@@ -53,8 +53,12 @@ def find_legacy_cards(flat_dict: dict[str, Any]) -> list[str]:
     """What in the given cards (card -> value text) only a tRIBS 5.x input file has. Empty for a tRIBS 6 file."""
     found = []
     for card, first_legacy_value in LEGACY_OPTION_VALUES.items():
-        value = str(flat_dict.get(card, '')).strip()
-        if value.isdigit() and int(value) >= first_legacy_value:
+        value = str(flat_dict.get(card, '')).split('#')[0].strip()
+        try:
+            number = float(value)
+        except ValueError:
+            continue  # not a number: the model says what is wrong with it
+        if number >= first_legacy_value:
             found.append(f'{card} {value}')
     found.extend(card for card in LEGACY_ONLY_CARDS if flat_dict.get(card) not in (None, '', NOT_SET))
     return found
@@ -544,12 +548,21 @@ class tRIBSInput(BaseModel):
         file_path = Path(file_path)
 
         with file_path.open() as f:
-            lines = [line.strip() for line in f.readlines()[1:]]  # the first line names the columns
+            lines = [line.strip() for line in f.readlines()]
 
-        for line in lines:
-            # SDF: ID,DataFile,Northing,Easting,Elevation or GDF: Variable,BasePath,FileExtension
+        # SDF: ID,DataFile,Northing,Easting,Elevation or GDF: Variable,BasePath,FileExtension
+        min_cols = 3 if file_path.suffix == GDF else 2
+        for line_number, line in enumerate(lines[1:], start=2):  # the first line names the columns
+            if not line:
+                continue
             cols = [col.strip() for col in line.split(',')]
-            if len(cols) < 2 or not cols[1] or cols[1] == NO_DATA:
+            if len(cols) < min_cols:
+                raise InputFileError(
+                    f'line {line_number} of "{file_path.name}" does not have the {min_cols} or more comma separated '
+                    f'values of a tRIBS 6 {file_path.suffix} file ("{line}"). A tRIBS 5 {file_path.suffix} file must '
+                    'be converted.'
+                )
+            if not cols[1] or cols[1] == NO_DATA:
                 continue
             nested_file_path = model_root / Path(cols[1])
 
