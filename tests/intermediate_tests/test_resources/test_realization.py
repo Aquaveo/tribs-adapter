@@ -502,6 +502,7 @@ def test_realization_init_keeps_the_mesh_tribs_wrote_with_the_output(db_session,
     files = sorted(f for f in meshes[0].file_collection_client.files if '__meta__' not in f)
     assert files == ['salas.edges', 'salas.nodes', 'salas.tri', 'salas.z', 'salas_voi']
     assert TribsSpatialManager.output_mesh_dataset(realization, db_session) == meshes[0]
+    assert realization.output_problems == []
 
     for dataset in realization.linked_datasets:
         db_session.delete(dataset)
@@ -509,18 +510,22 @@ def test_realization_init_keeps_the_mesh_tribs_wrote_with_the_output(db_session,
     db_session.commit()
 
 
-@pytest.mark.parametrize('target, failure, message', [
-    ('write_output_mesh', mock.MagicMock(return_value=None), 'The run wrote no mesh with salas'),
+@pytest.mark.parametrize('target, failure, message, problem', [
+    ('write_output_mesh', mock.MagicMock(return_value=None), 'The run wrote no mesh with salas',
+     'The run wrote no mesh with salas: there are no salas.nodes, .edges, .tri and .z files.'),
     ('write_output_mesh', mock.MagicMock(side_effect=ValueError('no .tri file')),
-     'Could not keep the mesh tRIBS wrote with salas'),
+     'Could not keep the mesh tRIBS wrote with salas',
+     'The mesh tRIBS wrote with salas could not be kept: no .tri file'),
     ('merge_parallel_output', mock.MagicMock(side_effect=OSError('disk full')),
-     'Failed to put together the tRIBSpar output of salas'),
+     'Failed to put together the tRIBSpar output of salas',
+     'The tRIBSpar output of salas could not be put together: disk full'),
 ])
 def test_realization_init_without_an_output_mesh_keeps_the_output(
-    target, failure, message, db_session, scenario_with_input, files_dir
+    target, failure, message, problem, db_session, scenario_with_input, files_dir
 ):
     """Without the mesh of the run, or when putting tRIBSpar output together fails, the output datasets are kept
-    (the output is then drawn on the scenario mesh)."""
+    (the output is then drawn on the scenario mesh) and the realization says what went wrong, for the caller to
+    act on."""
     input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
     scenario = scenario_with_input(input_file_path)
     realization = Realization(name='Test Realization', created_by='_staff')
@@ -536,6 +541,9 @@ def test_realization_init_without_an_output_mesh_keeps_the_output(
     assert len(meshes) == (1 if target == 'merge_parallel_output' else 0)  # a serial run has nothing to merge
     logged = [str(c.args[0]) for c in mock_log.warning.call_args_list + mock_log.exception.call_args_list]
     assert any(message in m for m in logged)
+    assert problem in realization.output_problems
+    db_session.refresh(realization)
+    assert problem in realization.output_problems  # stored with the realization
 
     for dataset in realization.linked_datasets:
         db_session.delete(dataset)

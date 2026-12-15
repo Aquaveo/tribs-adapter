@@ -76,6 +76,21 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         self.set_attribute('exec_end', s)
 
     @property
+    def output_problems(self) -> list[str]:
+        """What went wrong while ``init`` collected the output of the run, one sentence each: tRIBSpar output that
+        could not be put together, or the mesh tRIBS wrote with the output not kept. Empty when nothing did.
+
+        ``init`` keeps the output it could collect in either case. With a problem that output may not be all of the
+        run's, or is drawn on the scenario mesh, whose node order may not be the output's: the caller decides
+        whether to accept it.
+        """
+        return list(self.get_attribute('output_problems', None) or [])
+
+    @output_problems.setter
+    def output_problems(self, value: list[str]):
+        self.set_attribute('output_problems', [str(problem) for problem in value])
+
+    @property
     def project(self) -> Project | None:  # noqa: F821
         """Get the Project that this scenario belongs to."""
         from .project import Project
@@ -167,6 +182,9 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         ``model_root`` next to the partition files (see ``merge_parallel_output``). Pass a copy of a model directory
         that must not change.
 
+        The output is collected as far as it can be. What could not be (tRIBSpar output not put together, the mesh
+        tRIBS wrote with the output not kept) is logged and listed in ``output_problems``: check it after this.
+
         Args:
             scenario: Scenario that this Realization belongs to.
             model_root: Path to the tRIBS model directory with output.
@@ -191,6 +209,7 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         project = scenario.project
         tribs_input = copy.deepcopy(scenario.input_file)
         out_base = self._output_base(tribs_input, 'OUTFILENAME', model_root)
+        problems = []
 
         # A tRIBSpar run writes each output once per partition (<name>.0, <name>.1, ...): put them together first, in
         # the files a serial run writes, which are the ones collected below. Like each output dataset, this is done as
@@ -200,8 +219,9 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                 continue
             try:
                 merge_parallel_output(base)
-            except Exception:
+            except Exception as e:
                 log.exception(f'Failed to put together the tRIBSpar output of {base.name}. Skipping...')
+                problems.append(f'The tRIBSpar output of {base.name} could not be put together: {e}')
 
         for card, field in tribs_input.files(mode=tribs_input.FilesMode.OUTPUT_ONLY):
             # Get paths for the card
@@ -259,14 +279,22 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                 )
 
         # The mesh the output is drawn on, when there is output to draw. Without it the output is drawn on the
-        # scenario mesh, so a failure is logged and the output kept.
+        # scenario mesh, whose node order may not be the output's: the output is kept, and the caller told.
         if out_base is not None and self.linked_datasets:
             try:
-                self._add_output_mesh(session, project, scenario, tribs_input, out_base)
-            except Exception:
+                output_mesh = self._add_output_mesh(session, project, scenario, tribs_input, out_base)
+            except Exception as e:
                 log.exception(f'Could not keep the mesh tRIBS wrote with {out_base.name}; output is drawn on the '
                               f'scenario mesh instead.')
+                problems.append(f'The mesh tRIBS wrote with {out_base.name} could not be kept: {e}')
+            else:
+                if output_mesh is None:
+                    problems.append(
+                        f'The run wrote no mesh with {out_base.name}: there are no {out_base.name}.nodes, .edges, '
+                        f'.tri and .z files.'
+                    )
 
+        self.output_problems = problems
         self.input_file = tribs_input
         session.commit()
 
@@ -298,6 +326,9 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         linked to this Realization: the output is drawn on it (see ``TribsSpatialManager.output_mesh_dataset``). It is
         listed with the OUTFILENAME output, so an export writes it where tRIBS wrote it.
 
+        Returns:
+            The Output Mesh dataset, or None when the run wrote no mesh.
+
         Raises:
             ValueError: When the mesh files do not agree with each other (see ``write_output_mesh``).
         """
@@ -308,7 +339,7 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                 log.warning(
                     f'The run wrote no mesh with {out_base.name}; output is drawn on the scenario mesh instead.'
                 )
-                return
+                return None
             dataset = Dataset.new(
                 session=session,
                 name=OUTPUT_MESH_DATASET_NAME,
@@ -328,6 +359,7 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                 file_collection_paths=[f for f in dataset.file_collection_client.files if '__meta__' not in f]
             )
         )
+        return dataset
 
     def export(self, directory: Path | str, with_datasets: bool = True):
         """Export the input file, input datasets, and output datasets for this Realization.
