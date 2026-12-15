@@ -166,18 +166,21 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
             model_root = input_file.parent
             tribs_input = tRIBSInput.from_input_file(input_file)
 
-            # Iterate through file cards and fields in the input file
+            # Find the files of every file card first: a file that cannot be read fails the upload before any
+            # Dataset is made, so nothing is left behind
+            card_files = []
             for card, field in tribs_input.files(mode=tribs_input.FilesMode.INPUT_ONLY):
-                # Get paths for the card and verify files exist
                 try:
                     existing_file_paths = tribs_input.expand_paths(card, model_root)
-                except Exception as e:
+                except (OSError, ValueError) as e:  # ValueError: not text, or not in the tRIBS 6 format
                     raise InputFileError(
                         f'Could not read "{field.path}", the file given for {card} in "{input_file.name}": {e}'
                     ) from e
-                if len(existing_file_paths) < 1:
-                    continue
+                if len(existing_file_paths) >= 1:
+                    card_files.append((card, field, existing_file_paths))
 
+            # Make a Dataset of the files of each card
+            for card, field, existing_file_paths in card_files:
                 # Determine directory for preserving relative paths
                 card_path = Path(tribs_input.get_value(card).path)
                 dataset_attrs = FILE_TO_DATASET.get(card, {})
@@ -309,6 +312,14 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         """Link the given Dataset to this Scenario."""
         if dataset.project.id != self.project.id:
             raise ValueError('Dataset must belong to the same Project as the Scenario.')
+        fdp = FileDatabasePath(
+            resource_id=str(dataset.id),
+            file_collection_id=str(dataset.file_collection.id),
+            file_collection_paths=[f for f in dataset.file_collection_client.files if '__meta__' not in f],
+            path=self.validate_link_dataset_path(dataset, card),
+        )
+        # Set the card before adding the link: a card the input file does not have raises here
+        input_file = self.input_file.set_value(card, fdp)
         self.add_link(dataset)
         # Scenarios made with "New Scenario" start without an SRID. Take it from their TIN, the mesh the
         # simulation output is on.
@@ -320,14 +331,7 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                     f'Scenario "{self.name}" has SRID {self.srid} but its TIN "{dataset.name}" has SRID '
                     f'{dataset.srid}; simulation output will be placed using the scenario SRID.'
                 )
-        fdp = FileDatabasePath(
-            resource_id=str(dataset.id),
-            file_collection_id=str(dataset.file_collection.id),
-            file_collection_paths=[f for f in dataset.file_collection_client.files if '__meta__' not in f],
-            path=self.validate_link_dataset_path(dataset, card),
-        )
-        # fdp.path = self.validate_link_dataset_path(fdp, card)
-        self.input_file = self.input_file.set_value(card, fdp)
+        self.input_file = input_file
 
     def validate_link_dataset_path(self, dataset: Dataset, card: str):  # noqa: F821
         """Update the path on the FileDatabasePath when linking."""
@@ -354,7 +358,10 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                         path = str(Path('Weather') / Path(file).name)
                     else:
                         path = str(Path('Rain') / Path(file).name)
-        elif card in ["POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE"]:
+        elif card in [
+            "POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE",
+            "SNOWFILENAME", "RSPARAMFILE", "DYNVARFILE"
+        ]:
             # Get the name of the first file, store in Input directory
             path = str(Path('Input') / Path(files[0]).name)
         elif card == "GWATERFILE":
@@ -430,7 +437,7 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
 
         # Update linked datasets accordingly
         # Note: must iterate on the original_input_file b/c files only iterates over fields set on initialization
-        for card, og_f in original_input_file.files(mode=tRIBSInput.FilesMode.INPUT_ONLY):
+        for card, og_f in original_input_file.files(mode=original_input_file.FilesMode.INPUT_ONLY):
             up_f = updated_input_file.get_value(card)
             og_resource_id = og_f.resource_id if og_f else None
             up_resource_id = up_f.resource_id if up_f else None
