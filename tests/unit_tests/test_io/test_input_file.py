@@ -386,3 +386,13 @@ def test_paths_from_xdf_refuses_a_file_that_is_not_in_the_tribs_6_format(name, c
 
     with pytest.raises(InputFileError, match=f'of "{name}" does not have the'):
         tRIBSInput().paths_from_xdf(tmp_path, tmp_path / name)
+
+
+@pytest.mark.parametrize('card', ['RSPARAMFILE', 'GRAPHFILE', 'OUTFILENAME'])
+def test_a_path_assigned_the_word_none_is_not_written(card, tmp_path):
+    tribs_input = tRIBSInput().set_value(card, 'Input/file.txt')
+
+    tribs_input.get_value(card).path = 'None'
+
+    assert tribs_input.get_value(card).path == ''
+    assert card not in _written_cards(tribs_input, tmp_path)

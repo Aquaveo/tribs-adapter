@@ -14,6 +14,10 @@ class FileDatabasePath(BaseModel):
     file_collection_paths: list[str] | list[list[str]] = list()
     path: str = ""
 
+    def __setattr__(self, name, value):
+        """The word None is an empty path, also when the path is assigned after the model is made."""
+        super().__setattr__(name, '' if name == 'path' and value == NOT_SET else value)
+
     @model_validator(mode='before')
     def validate_model(cls, data: str | dict[str, Any]):
         if isinstance(data, str):
@@ -39,6 +43,10 @@ class FileDatabasePath(BaseModel):
 class FileDatabasePathCollection(BaseModel):
     file_database_paths: list[FileDatabasePath] = list()
     path: str = ""
+
+    def __setattr__(self, name, value):
+        """The word None is an empty path, also when the path is assigned after the model is made."""
+        super().__setattr__(name, '' if name == 'path' and value == NOT_SET else value)
 
     @model_validator(mode='before')
     def validate_model(cls, data: str | dict[str, Any]):
