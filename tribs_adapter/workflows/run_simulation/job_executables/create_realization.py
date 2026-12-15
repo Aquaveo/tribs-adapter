@@ -117,6 +117,13 @@ def main(
     # (If you don't do this, users can't view it on the Realizations resource page)
     realization.organizations = entered_scenario.organizations
 
+    # The output that could be collected is kept, but not all of it is there or it is drawn on the wrong mesh
+    if realization.output_problems:
+        raise RuntimeError(
+            f'The output of the run was not all collected for realization "{realization.name}": '
+            + ' '.join(realization.output_problems)
+        )
+
     print(f'Realization created for workflow {workflow.name}, scenario {entered_scenario.name}.')
 
     print('\n\nScript create_realization completed with normal execution.\n\n')
