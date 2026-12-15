@@ -19,8 +19,6 @@ import re
 import shutil
 from pathlib import Path
 
-import pandas as pd
-
 log = logging.getLogger(__name__)
 
 MESH_EXTENSIONS = ('.nodes', '.edges', '.tri', '.z')
@@ -47,15 +45,64 @@ def _partition_files(base: Path) -> dict[Path, list[Path]]:
     return {target: [path for _, path in sorted(parts)] for target, parts in by_target.items()}
 
 
-def _merge_tables(parts: list[Path], target: Path):
-    """One table of every partition's rows, by node ID, as a serial run writes it."""
-    frame = pd.concat([pd.read_csv(part) for part in parts], ignore_index=True)
-    if 'ID' in frame.columns:
-        frame = frame.sort_values('ID', kind='stable')
-    frame.to_csv(target, index=False)
+def _merge_tables(parts: list[Path]) -> str:
+    """One table of every partition's rows, by node ID, as a serial run writes it.
+
+    The rows are kept as text, so every number stays as tRIBS wrote it. A node that more than one partition wrote
+    the same row for is written once.
+
+    Raises:
+        ValueError: When the partitions do not have the same columns, a row has no ID, or a node has rows that
+            differ.
+    """
+    header, rows = None, []
+    for part in parts:
+        lines = [line for line in part.read_text().splitlines() if line.strip()]
+        if not lines:
+            continue
+        if header is None:
+            header = lines[0]
+        elif lines[0] != header:
+            raise ValueError(f'{part.name} does not have the columns of {parts[0].name}.')
+        rows.extend(lines[1:])
+    if header is None:
+        raise ValueError(f'{parts[0].name} and the other partition files are empty.')
+
+    columns = [column.strip() for column in header.split(',')]
+    if 'ID' in columns:
+        rows = _rows_by_id(rows, columns.index('ID'), parts[0])
+    return '\n'.join([header] + rows) + '\n'
 
 
-def _merge_voi(parts: list[Path], target: Path):
+def _rows_by_id(rows: list[str], id_column: int, first_part: Path) -> list[str]:
+    """The rows in ID order, one for each ID."""
+    by_id, repeated, differing = {}, 0, []
+    for row in rows:
+        try:
+            node_id = int(row.split(',')[id_column])
+        except (IndexError, ValueError) as e:
+            raise ValueError(f'A row of {first_part.name} or another partition file has no node ID: {e}') from e
+        if node_id not in by_id:
+            by_id[node_id] = row
+        elif by_id[node_id] == row:
+            repeated += 1
+        else:
+            differing.append(node_id)
+    if differing:
+        some = ', '.join(str(node_id) for node_id in sorted(set(differing))[:5])
+        raise ValueError(
+            f'The partition files of {first_part.name} have rows that differ for {len(set(differing))} node(s) '
+            f'(ID {some}).'
+        )
+    if repeated:
+        log.warning(
+            f'{repeated} row(s) of {first_part.name} and the other partition files are written by more than one '
+            f'partition; each is kept once.'
+        )
+    return [by_id[node_id] for node_id in sorted(by_id)]
+
+
+def _merge_voi(parts: list[Path]) -> str:
     """One _voi file of every partition's cells. Each file ends with an extra END line, which is written once."""
     blocks = []
     for part in parts:
@@ -65,14 +112,14 @@ def _merge_voi(parts: list[Path], target: Path):
         if len(lines) >= 2 and lines[-1].strip() == 'END' and lines[-2].strip() == 'END':
             lines.pop()  # the END that closes the file; each cell keeps its own
         blocks.extend(lines)
-    target.write_text('\n'.join(blocks + ['END']) + '\n')
+    return '\n'.join(blocks + ['END']) + '\n'
 
 
 def merge_parallel_output(out_base: Path | str, hyd_base: Path | str | None = None) -> list[Path]:
     """Write the serial-named file of each tRIBSpar output in ``out_base``'s and ``hyd_base``'s folders: the files
     the app collects. A serial run has no partition files and nothing is written.
 
-    - Spatial output (``_00d``, ``_00i``): the rows of every partition, ordered by ID.
+    - Spatial output (``_00d``, ``_00i``): the rows of every partition as tRIBS wrote them, ordered by ID.
     - ``_voi``: the cells of every partition.
     - ``.pixel``, ``.qout``: the file of the partition that wrote it (a node's file is written by the partition that
       holds the node). When more than one has it, the first partition's is kept.
@@ -95,9 +142,9 @@ def merge_parallel_output(out_base: Path | str, hyd_base: Path | str | None = No
             if target.exists() or target.suffix in MESH_EXTENSIONS:
                 continue
             if _SPATIAL_TABLE.search(target.name):
-                _merge_tables(parts, target)
+                target.write_text(_merge_tables(parts))
             elif target.name.endswith(VOI_SUFFIX):
-                _merge_voi(parts, target)
+                target.write_text(_merge_voi(parts))
             elif target.name.endswith(_SINGLE_PARTITION_SUFFIXES):
                 if len(parts) > 1:
                     # Every partition writes a control file; a node's file is expected from one partition only

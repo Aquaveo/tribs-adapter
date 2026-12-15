@@ -2,7 +2,6 @@ import filecmp
 import logging
 import shutil
 
-import pandas as pd
 import pytest
 
 from tribs_adapter.io.tribs_mesh import tRIBSMeshViz
@@ -32,13 +31,48 @@ def test_merge_parallel_output_writes_the_files_of_a_serial_run(runs, tmp_path):
 
     assert sorted(p.name for p in written) == ['out.0004_00i', 'out.cntrl', 'out5.pixel', 'out_voi']
     serial = runs / 'serial' / 'voronoi'
-    merged = pd.read_csv(run / 'voronoi' / 'out.0004_00i')
-    assert merged.equals(pd.read_csv(serial / 'out.0004_00i').sort_values('ID').reset_index(drop=True))
+    # the serial run's file, byte for byte: the rows are merged as text, so no number is rewritten
+    assert filecmp.cmp(run / 'voronoi' / 'out.0004_00i', serial / 'out.0004_00i', shallow=False)
     assert filecmp.cmp(run / 'voronoi' / 'out5.pixel', serial / 'out5.pixel', shallow=False)
     cells = tRIBSMeshViz.read_voi_file(run / 'voronoi' / 'out_voi')[0]
     assert sorted(cells) == sorted(tRIBSMeshViz.read_voi_file(serial / 'out_voi')[0])
     # the mesh is written once, as .0, and is put in order by write_output_mesh; _area is not read by the app
     assert not (run / 'voronoi' / 'out.nodes').exists() and not (run / 'voronoi' / 'out_area').exists()
+
+
+def _partition_rows(run, partition):
+    return (run / 'voronoi' / f'out.0004_00i.{partition}').read_text().splitlines()
+
+
+def test_merge_parallel_output_writes_a_row_of_two_partitions_once(runs, tmp_path, caplog):
+    run = _run_copy(runs, 'parallel', tmp_path)
+    with (run / 'voronoi' / 'out.0004_00i.1').open('a') as second:
+        second.write(_partition_rows(run, 0)[1] + '\n')  # a node of the first partition, as it wrote it
+
+    with caplog.at_level(logging.WARNING):
+        merge_parallel_output(run / 'voronoi' / 'out')
+
+    assert filecmp.cmp(run / 'voronoi' / 'out.0004_00i', runs / 'serial' / 'voronoi' / 'out.0004_00i', shallow=False)
+    assert '1 row(s) of out.0004_00i.0 and the other partition files are written by more than one' in caplog.text
+
+
+def test_merge_parallel_output_refuses_rows_that_differ_for_one_node(runs, tmp_path):
+    run = _run_copy(runs, 'parallel', tmp_path)
+    node_id, values = _partition_rows(run, 0)[1].split(',', 1)
+    with (run / 'voronoi' / 'out.0004_00i.1').open('a') as second:
+        second.write(f'{node_id},9{values}\n')
+
+    with pytest.raises(ValueError, match=rf'rows that differ for 1 node\(s\) \(ID {node_id}\)'):
+        merge_parallel_output(run / 'voronoi' / 'out')
+
+
+def test_merge_parallel_output_refuses_partitions_with_different_columns(runs, tmp_path):
+    run = _run_copy(runs, 'parallel', tmp_path)
+    second = run / 'voronoi' / 'out.0004_00i.1'
+    second.write_text(second.read_text().replace('ID,BndCd', 'ID,Other', 1))
+
+    with pytest.raises(ValueError, match='out.0004_00i.1 does not have the columns of out.0004_00i.0'):
+        merge_parallel_output(run / 'voronoi' / 'out')
 
 
 def test_merge_parallel_output_leaves_a_serial_run_as_it_is(runs, tmp_path):
