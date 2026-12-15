@@ -549,3 +549,33 @@ def test_realization_init_without_an_output_mesh_keeps_the_output(
         db_session.delete(dataset)
     db_session.delete(realization)
     db_session.commit()
+
+
+def test_realization_init_lists_an_output_dataset_it_could_not_collect(db_session, scenario_with_input, files_dir):
+    """The other output is kept, and the realization says which output is missing."""
+    input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
+    scenario = scenario_with_input(input_file_path)
+    realization = Realization(name='Test Realization', created_by='_staff')
+    db_session.add(realization)
+    db_session.commit()
+    new_dataset, calls = Dataset.new, []
+
+    def fail_the_first(**kwargs):
+        calls.append(kwargs['name'])
+        if len(calls) == 1:
+            raise OSError('disk full')
+        return new_dataset(**kwargs)
+
+    with mock.patch.object(Dataset, 'new', side_effect=fail_the_first):
+        realization.init(scenario=scenario, model_root=input_file_path.parent)
+
+    assert len(realization.output_problems) == 1
+    assert realization.output_problems[0].startswith(f'The {calls[0]} of ')
+    assert realization.output_problems[0].endswith('could not be collected: disk full')
+    assert calls[0] not in [d.name for d in realization.linked_datasets]
+    assert len(realization.linked_datasets) == 7  # the six other outputs and the Output Mesh
+
+    for dataset in realization.linked_datasets:
+        db_session.delete(dataset)
+    db_session.delete(realization)
+    db_session.commit()

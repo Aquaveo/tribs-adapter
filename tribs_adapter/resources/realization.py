@@ -263,10 +263,14 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                         organizations=self.organizations,
                     )
 
-                except Exception:
+                except Exception as e:
                     log.exception(
                         f'Failed to initialize Dataset "{dataset_attrs.get("dataset_name", {}).get(ext, "UNKNOWN")}" '
                         f'for card "{card}". Skipping...'
+                    )
+                    problems.append(
+                        f'The {dataset_attrs.get("dataset_name", {}).get(ext, ext)} of {card} could not be '
+                        f'collected: {e}'
                     )
                     continue
 

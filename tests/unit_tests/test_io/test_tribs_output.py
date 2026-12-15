@@ -124,6 +124,20 @@ def test_merge_parallel_output_keeps_the_last_cell_of_a_voi_file_without_its_clo
     assert sorted(cells) == sorted(tRIBSMeshViz.read_voi_file(runs / 'serial' / 'voronoi' / 'out_voi')[0])
 
 
+def test_merge_parallel_output_keeps_the_cells_after_a_partition_without_cells(runs, tmp_path):
+    """A partition file that holds only the closing END must not end the merged file before the others' cells."""
+    run = _run_copy(runs, 'parallel', tmp_path)
+    voronoi = run / 'voronoi'
+    (voronoi / 'out_voi.1').rename(voronoi / 'out_voi.2')
+    (voronoi / 'out_voi.0').rename(voronoi / 'out_voi.1')
+    (voronoi / 'out_voi.0').write_text('END\n')
+
+    merge_parallel_output(voronoi / 'out')
+
+    cells = tRIBSMeshViz.read_voi_file(voronoi / 'out_voi')[0]
+    assert sorted(cells) == sorted(tRIBSMeshViz.read_voi_file(runs / 'serial' / 'voronoi' / 'out_voi')[0])
+
+
 def test_merge_parallel_output_warns_about_a_node_file_of_two_partitions(runs, tmp_path, caplog):
     run = _run_copy(runs, 'parallel', tmp_path)
     shutil.copyfile(run / 'voronoi' / 'out5.pixel.0', run / 'voronoi' / 'out5.pixel.1')
@@ -214,6 +228,17 @@ def test_write_output_mesh_takes_the_tribspar_mesh_over_a_serial_mesh_left_by_an
     for suffix in ('.nodes', '.edges', '.tri', '.z'):
         assert filecmp.cmp(f'{base}{suffix}', runs / 'serial' / 'voronoi' / f'out{suffix}', shallow=False), suffix
     assert 'out.nodes, out.z not used' in caplog.text
+
+
+def test_write_output_mesh_refuses_a_tribspar_mesh_with_a_short_triangle_row(runs, tmp_path):
+    source = _run_copy(runs, 'parallel', tmp_path / 'run')
+    triangles = source / 'voronoi' / 'out.tri.0'
+    lines = triangles.read_text().splitlines()
+    lines[2] = ' '.join(lines[2].split()[:4])
+    triangles.write_text('\n'.join(lines) + '\n')
+
+    with pytest.raises(ValueError, match='does not agree with its triangles'):
+        write_output_mesh(source / 'voronoi' / 'out', tmp_path)
 
 
 def test_write_output_mesh_refuses_tribspar_nodes_its_triangles_do_not_have(runs, tmp_path):

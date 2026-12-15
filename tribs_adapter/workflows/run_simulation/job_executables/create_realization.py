@@ -119,6 +119,7 @@ def main(
 
     # The output that could be collected is kept, but not all of it is there or it is drawn on the wrong mesh
     if realization.output_problems:
+        resource_db_session.commit()  # the realization is kept, with its organizations
         raise RuntimeError(
             f'The output of the run was not all collected for realization "{realization.name}": '
             + ' '.join(realization.output_problems)

@@ -109,8 +109,9 @@ def _merge_voi(parts: list[Path]) -> str:
         lines = part.read_text().splitlines()
         while lines and not lines[-1].strip():
             lines.pop()
-        if len(lines) >= 2 and lines[-1].strip() == 'END' and lines[-2].strip() == 'END':
-            lines.pop()  # the END that closes the file; each cell keeps its own
+        closed = lines and lines[-1].strip() == 'END' and (len(lines) == 1 or lines[-2].strip() == 'END')
+        if closed:
+            lines.pop()  # the END that closes the file (all a partition without cells has); a cell keeps its own
         blocks.extend(lines)
     return '\n'.join(blocks + ['END']) + '\n'
 
@@ -268,8 +269,8 @@ def write_output_mesh(out_base: Path | str, dest_dir: Path | str) -> Path | None
     if len(z_rows) != len(node_rows):
         raise ValueError(f'{files[".z"].name} has {len(z_rows)} rows for {len(node_rows)} nodes.')
 
-    origin_of_edge, edge_by_nodes = _ids_from_triangles(tri_rows)
     try:
+        origin_of_edge, edge_by_nodes = _ids_from_triangles(tri_rows)
         node_ids = [origin_of_edge[int(row.split()[2])] for row in node_rows]
         edge_ids = [edge_by_nodes[(int(row.split()[0]), int(row.split()[1]))] for row in edge_rows]
     except (KeyError, IndexError, ValueError) as e:
