@@ -10,7 +10,7 @@ from tethysext.atcore.models.app_users import Resource
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, OUTPUT_MESH_DATASET_NAME, VORONOI_OUTPUT_EXTENSIONS
-from tribs_adapter.io.legacy.input_file import FileDatabasePath
+from tribs_adapter.io.file_paths import FileDatabasePath
 from tribs_adapter.io.tribs_output import merge_parallel_output, write_output_mesh
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, LinkMixin, SridAttrMixin
@@ -409,7 +409,9 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         d['attributes'].pop('input_file')
 
         # Add custom properties for Projects
+        d['attributes'].pop('tribs_version', None)
         d.update({
+            'tribs_version': self.tribs_version,
             'input_file': self.input_file.model_dump() if self.input_file else None,
             'linked_datasets': [{
                 'id': dataset.id,
