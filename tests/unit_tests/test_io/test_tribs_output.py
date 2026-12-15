@@ -83,14 +83,33 @@ def test_merge_parallel_output_leaves_a_serial_run_as_it_is(runs, tmp_path):
     assert sorted(p.name for p in (run / 'voronoi').iterdir()) == before
 
 
-def test_merge_parallel_output_keeps_a_serial_named_file_that_is_there(runs, tmp_path):
+def test_merge_parallel_output_replaces_a_serial_named_file_left_by_another_run(runs, tmp_path, caplog):
+    """The partition files win over a serial-named file in the same folder, and say so."""
     run = _run_copy(runs, 'parallel', tmp_path)
-    (run / 'voronoi' / 'out_voi').write_text('kept\n')
+    serial = runs / 'serial' / 'voronoi'
+    (run / 'voronoi' / 'out.0004_00i').write_text((serial / 'out.0004_00i').read_text().replace('1946', '1947', 1))
+    (run / 'voronoi' / 'out_voi').write_text('left by another run\n')
 
-    written = merge_parallel_output(run / 'voronoi' / 'out')
+    with caplog.at_level(logging.WARNING):
+        written = merge_parallel_output(run / 'voronoi' / 'out')
 
-    assert 'out_voi' not in [p.name for p in written]
-    assert (run / 'voronoi' / 'out_voi').read_text() == 'kept\n'
+    assert {'out.0004_00i', 'out_voi'} <= {p.name for p in written}
+    assert filecmp.cmp(run / 'voronoi' / 'out.0004_00i', serial / 'out.0004_00i', shallow=False)
+    assert 'left by another run' not in (run / 'voronoi' / 'out_voi').read_text()
+    assert 'out.0004_00i replaced by its 2 partition file(s)' in caplog.text
+    assert 'out_voi replaced by its 2 partition file(s)' in caplog.text
+
+
+def test_merge_parallel_output_of_a_merged_folder_changes_nothing_and_warns_of_nothing(runs, tmp_path, caplog):
+    run = _run_copy(runs, 'parallel', tmp_path)
+    merge_parallel_output(run / 'voronoi' / 'out', run / 'hyd' / 'out')
+    first = {p.name: p.read_bytes() for p in (run / 'voronoi').iterdir()}
+
+    with caplog.at_level(logging.WARNING):
+        merge_parallel_output(run / 'voronoi' / 'out', run / 'hyd' / 'out')
+
+    assert {p.name: p.read_bytes() for p in (run / 'voronoi').iterdir()} == first
+    assert 'replaced' not in caplog.text
 
 
 def test_merge_parallel_output_keeps_the_last_cell_of_a_voi_file_without_its_closing_end(runs, tmp_path):
@@ -178,6 +197,23 @@ def test_write_output_mesh_copies_a_serial_mesh_as_it_is(runs, tmp_path):
     base = write_output_mesh(source / 'voronoi' / 'out', tmp_path)
 
     assert filecmp.cmp(f'{base}.nodes', nodes, shallow=False)
+
+
+def test_write_output_mesh_takes_the_tribspar_mesh_over_a_serial_mesh_left_by_another_run(runs, tmp_path, caplog):
+    """All four files are the tRIBSpar run's, never some of each run."""
+    source = _run_copy(runs, 'parallel', tmp_path / 'run')
+    for suffix in ('.nodes', '.z'):  # another run's, and not this mesh: one node less
+        lines = (runs / 'serial' / 'voronoi' / f'out{suffix}').read_text().splitlines()
+        lines[1] = str(int(lines[1]) - 1)
+        (source / 'voronoi' / f'out{suffix}').write_text('\n'.join(lines[:-1]) + '\n')
+    (tmp_path / 'mesh').mkdir()
+
+    with caplog.at_level(logging.WARNING):
+        base = write_output_mesh(source / 'voronoi' / 'out', tmp_path / 'mesh')
+
+    for suffix in ('.nodes', '.edges', '.tri', '.z'):
+        assert filecmp.cmp(f'{base}{suffix}', runs / 'serial' / 'voronoi' / f'out{suffix}', shallow=False), suffix
+    assert 'out.nodes, out.z not used' in caplog.text
 
 
 def test_write_output_mesh_refuses_tribspar_nodes_its_triangles_do_not_have(runs, tmp_path):

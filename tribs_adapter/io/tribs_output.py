@@ -125,8 +125,9 @@ def merge_parallel_output(out_base: Path | str, hyd_base: Path | str | None = No
       holds the node). When more than one has it, the first partition's is kept.
     - ``.cntrl``: every partition writes one; the first partition's is kept.
 
-    A serial-named file that is already there is left as it is. The mesh files are not merged here: tRIBSpar writes
-    them once (``.0``), see ``write_output_mesh``.
+    The partition files win: a serial-named file that is already there is written again from them, with a warning
+    when that changes it (a file left by another run in the same folder; which run is the newer one cannot be told).
+    The mesh files are not merged here: tRIBSpar writes them once (``.0``), see ``write_output_mesh``.
 
     Args:
         out_base: The OUTFILENAME of the run, as a path.
@@ -139,33 +140,50 @@ def merge_parallel_output(out_base: Path | str, hyd_base: Path | str | None = No
     bases = [Path(out_base)] + ([Path(hyd_base)] if hyd_base is not None else [])
     for base in bases:
         for target, parts in sorted(_partition_files(base).items()):
-            if target.exists() or target.suffix in MESH_EXTENSIONS:
+            if target.suffix in MESH_EXTENSIONS:
                 continue
             if _SPATIAL_TABLE.search(target.name):
-                target.write_text(_merge_tables(parts))
+                content = _merge_tables(parts).encode()
             elif target.name.endswith(VOI_SUFFIX):
-                target.write_text(_merge_voi(parts))
+                content = _merge_voi(parts).encode()
             elif target.name.endswith(_SINGLE_PARTITION_SUFFIXES):
                 if len(parts) > 1:
                     # Every partition writes a control file; a node's file is expected from one partition only
                     report = log.debug if target.suffix == '.cntrl' else log.warning
                     report(f'{target.name} was written by {len(parts)} partitions; keeping {parts[0].name}.')
-                shutil.copyfile(parts[0], target)
+                content = parts[0].read_bytes()
             else:
                 log.debug(f'Not merging the partitions of {target.name}: not a file the app reads.')
                 continue
+            if target.is_file() and target.read_bytes() != content:
+                log.warning(
+                    f'{target.name} replaced by its {len(parts)} partition file(s): the file that was there did not '
+                    f'hold what they do (left by another run?).'
+                )
+            target.write_bytes(content)
             written.append(target)
     if written:
         log.info(f'Merged the tRIBSpar partitions of {len(written)} output file(s).')
     return written
 
 
-def _mesh_file(base: Path, extension: str) -> Path | None:
-    """The mesh file a run wrote: ``<base><ext>`` of a serial run, ``<base><ext>.0`` of a tRIBSpar run."""
-    for candidate in (base.with_name(base.name + extension), base.with_name(base.name + extension + '.0')):
-        if candidate.is_file():
-            return candidate
-    return None
+def _mesh_files(base: Path) -> dict[str, Path | None]:
+    """The mesh files a run wrote, by extension: ``<base><ext>.0`` of a tRIBSpar run, ``<base><ext>`` of a serial
+    run; None for one that is not there. When both runs' files are there the tRIBSpar ones are taken, as the
+    partition files are in ``merge_parallel_output``: all of one run, never some of each.
+    """
+    serial = {extension: base.with_name(base.name + extension) for extension in MESH_EXTENSIONS}
+    parallel = {extension: base.with_name(base.name + extension + '.0') for extension in MESH_EXTENSIONS}
+    files = serial
+    if any(path.is_file() for path in parallel.values()):
+        files = parallel
+        unused = [path.name for path in serial.values() if path.is_file()]
+        if unused:
+            log.warning(
+                f'Using the mesh tRIBSpar wrote with {base.name} (the .0 files); {", ".join(unused)} not used '
+                f'(left by another run?).'
+            )
+    return {extension: path if path.is_file() else None for extension, path in files.items()}
 
 
 def _read_table(path: Path) -> tuple[str, list[str]]:
@@ -228,7 +246,7 @@ def write_output_mesh(out_base: Path | str, dest_dir: Path | str) -> Path | None
         ValueError: When a mesh file is missing or does not agree with the others.
     """
     out_base = Path(out_base)
-    files = {extension: _mesh_file(out_base, extension) for extension in MESH_EXTENSIONS}
+    files = _mesh_files(out_base)
     if not any(files.values()):
         return None
     missing = [extension for extension, path in files.items() if path is None]
