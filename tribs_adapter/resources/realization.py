@@ -2,13 +2,16 @@ from __future__ import annotations
 import copy
 import datetime
 import logging
+import tempfile
 from pathlib import Path
 
 from sqlalchemy.orm import Session, object_session
 from tethysext.atcore.models.app_users import Resource
 
-from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, VORONOI_OUTPUT_EXTENSIONS
+from tribs_adapter.common.dataset_types import DatasetTypes
+from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, OUTPUT_MESH_DATASET_NAME, VORONOI_OUTPUT_EXTENSIONS
 from tribs_adapter.io.input_file import FileDatabasePath
+from tribs_adapter.io.tribs_output import merge_parallel_output, write_output_mesh
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, LinkMixin, SridAttrMixin
 
@@ -71,6 +74,21 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
             raise ValueError('exec_end must be an instance of datetime.datetime')
         s = datetime.datetime.strftime(value, self.DATETIME_FORMAT)
         self.set_attribute('exec_end', s)
+
+    @property
+    def output_problems(self) -> list[str]:
+        """What went wrong while ``init`` collected the output of the run, one sentence each: tRIBSpar output that
+        could not be put together, or the mesh tRIBS wrote with the output not kept. Empty when nothing did.
+
+        ``init`` keeps the output it could collect in either case. With a problem that output may not be all of the
+        run's, or is drawn on the scenario mesh, whose node order may not be the output's: the caller decides
+        whether to accept it.
+        """
+        return list(self.get_attribute('output_problems', None) or [])
+
+    @output_problems.setter
+    def output_problems(self, value: list[str]):
+        self.set_attribute('output_problems', [str(problem) for problem in value])
 
     @property
     def project(self) -> Project | None:  # noqa: F821
@@ -160,6 +178,13 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
     ):
         """Initialize this Realization with the output in the given tRIBS model directory.
 
+        The output of a tRIBSpar run is put together first: the files a serial run writes are written into
+        ``model_root`` next to the partition files (see ``merge_parallel_output``). Pass a copy of a model directory
+        that must not change.
+
+        The output is collected as far as it can be. What could not be (tRIBSpar output not put together, the mesh
+        tRIBS wrote with the output not kept) is logged and listed in ``output_problems``: check it after this.
+
         Args:
             scenario: Scenario that this Realization belongs to.
             model_root: Path to the tRIBS model directory with output.
@@ -183,6 +208,21 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
         session = object_session(self)
         project = scenario.project
         tribs_input = copy.deepcopy(scenario.input_file)
+        out_base = self._output_base(tribs_input, 'OUTFILENAME', model_root)
+        problems = []
+
+        # A tRIBSpar run writes each output once per partition (<name>.0, <name>.1, ...): put them together first, in
+        # the files a serial run writes, which are the ones collected below. Like each output dataset, this is done as
+        # far as it can be: what it could not put together is not collected.
+        for base in (out_base, self._output_base(tribs_input, 'OUTHYDROFILENAME', model_root)):
+            if base is None:
+                continue
+            try:
+                merge_parallel_output(base)
+            except Exception as e:
+                log.exception(f'Failed to put together the tRIBSpar output of {base.name}. Skipping...')
+                problems.append(f'The tRIBSpar output of {base.name} could not be put together: {e}')
+
         for card, field in tribs_input.files(mode=tribs_input.FilesMode.OUTPUT_ONLY):
             # Get paths for the card
             existing_file_paths = tribs_input.expand_paths(card, model_root)
@@ -223,10 +263,14 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                         organizations=self.organizations,
                     )
 
-                except Exception:
+                except Exception as e:
                     log.exception(
                         f'Failed to initialize Dataset "{dataset_attrs.get("dataset_name", {}).get(ext, "UNKNOWN")}" '
                         f'for card "{card}". Skipping...'
+                    )
+                    problems.append(
+                        f'The {dataset_attrs.get("dataset_name", {}).get(ext, ext)} of {card} could not be '
+                        f'collected: {e}'
                     )
                     continue
 
@@ -238,6 +282,23 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                     )
                 )
 
+        # The mesh the output is drawn on, when there is output to draw. Without it the output is drawn on the
+        # scenario mesh, whose node order may not be the output's: the output is kept, and the caller told.
+        if out_base is not None and self.linked_datasets:
+            try:
+                output_mesh = self._add_output_mesh(session, project, scenario, tribs_input, out_base)
+            except Exception as e:
+                log.exception(f'Could not keep the mesh tRIBS wrote with {out_base.name}; output is drawn on the '
+                              f'scenario mesh instead.')
+                problems.append(f'The mesh tRIBS wrote with {out_base.name} could not be kept: {e}')
+            else:
+                if output_mesh is None:
+                    problems.append(
+                        f'The run wrote no mesh with {out_base.name}: there are no {out_base.name}.nodes, .edges, '
+                        f'.tri and .z files.'
+                    )
+
+        self.output_problems = problems
         self.input_file = tribs_input
         session.commit()
 
@@ -257,6 +318,52 @@ class Realization(Resource, InputFileAttrMixin, SridAttrMixin, LinkMixin):
                     log.exception(
                         f'Failed to generate visualization for Dataset named "{dataset.name}" ({dataset.id}).'
                     )
+
+    @staticmethod
+    def _output_base(tribs_input, card: str, model_root: Path) -> Path | None:
+        """The base name of the output files of ``card`` (OUTFILENAME, OUTHYDROFILENAME) in ``model_root``."""
+        path = getattr(tribs_input.get_value(card), 'path', None)
+        return model_root / path if path else None
+
+    def _add_output_mesh(self, session: Session, project, scenario, tribs_input, out_base: Path):
+        """Keep the mesh tRIBS wrote with the output, in node ID order, and the run's _voi file in one dataset
+        linked to this Realization: the output is drawn on it (see ``TribsSpatialManager.output_mesh_dataset``). It is
+        listed with the OUTFILENAME output, so an export writes it where tRIBS wrote it.
+
+        Returns:
+            The Output Mesh dataset, or None when the run wrote no mesh.
+
+        Raises:
+            ValueError: When the mesh files do not agree with each other (see ``write_output_mesh``).
+        """
+        from .dataset import Dataset
+        with tempfile.TemporaryDirectory() as mesh_dir:
+            mesh_base = write_output_mesh(out_base, mesh_dir)
+            if mesh_base is None:
+                log.warning(
+                    f'The run wrote no mesh with {out_base.name}; output is drawn on the scenario mesh instead.'
+                )
+                return None
+            dataset = Dataset.new(
+                session=session,
+                name=OUTPUT_MESH_DATASET_NAME,
+                description=f'The mesh tRIBS wrote with the output of {self.name}.',
+                created_by=self.created_by,
+                project=project,
+                dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH,
+                srid=scenario.srid,
+                link=self,
+                items=sorted(Path(mesh_dir).iterdir()),
+                organizations=self.organizations,
+            )
+        tribs_input.get_value('OUTFILENAME').file_database_paths.append(
+            FileDatabasePath(
+                resource_id=dataset.id,
+                file_collection_id=dataset.file_collection.id,
+                file_collection_paths=[f for f in dataset.file_collection_client.files if '__meta__' not in f]
+            )
+        )
+        return dataset
 
     def export(self, directory: Path | str, with_datasets: bool = True):
         """Export the input file, input datasets, and output datasets for this Realization.

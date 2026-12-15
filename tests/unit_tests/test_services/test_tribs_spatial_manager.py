@@ -475,6 +475,18 @@ def test_create_tribs_czml_layer_for_pixel_keeps_every_variable_with_its_unit_to
     assert (nwt['min'], nwt['max']) == (4033.7, 4053.7)
 
 
+def test_create_tribs_czml_layer_uses_output_mesh(tsm, tmp_path, files_dir):
+    dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_PIXEL, 'simple.pixel')
+    output_mesh = mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH)
+    output_mesh.file_collection_client.path = str(files_dir / SIMPLE_FILES)
+    dataset.linked_realizations[0].linked_datasets = [output_mesh]
+
+    meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
+
+    assert _added(tmp_path, meta['variables'][0]['values'])['ids'] == ['point_1 [ds-1]']
+    session.query.assert_not_called()
+
+
 def test_create_tribs_czml_layer_for_a_plain_pixel_header(tsm, tmp_path, files_dir):
     """Current tRIBS writes the header without column numbers: the layer has the same variables."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_PIXEL, 'simple.pixel')
@@ -574,3 +586,43 @@ def test_create_layer_for_qout_dataset_sets_a_value_layer_viz(tsm, tmp_path, fil
     assert (qstrm['name'], qstrm['label']) == ('Qstrm_m3-s', 'Streamflow')
     assert isinstance(qstrm['min'], float) and isinstance(qstrm['max'], float)
     json.dumps(viz)
+
+
+# --- output_mesh_dataset: the mesh output is drawn on ---------------------------------------------------------------
+
+def test_output_mesh_dataset_is_the_mesh_tribs_wrote_with_the_output():
+    output_mesh = mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUTPUT_MESH)
+    realization = mock.MagicMock()
+    # a TRIBS_TIN linked to it is not its output mesh
+    realization.linked_datasets = [
+        mock.MagicMock(dataset_type=DatasetTypes.TRIBS_TIN), mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF),
+        output_mesh,
+    ]
+    session = mock.MagicMock()
+
+    assert TribsSpatialManager.output_mesh_dataset(realization, session) is output_mesh
+    session.query.assert_not_called()
+
+
+def test_output_mesh_dataset_of_an_older_realization_is_the_scenario_mesh(caplog):
+    """A realization uploaded before the Output Mesh was kept has none: its output stays on the scenario mesh."""
+    realization = mock.MagicMock(id='r-1')
+    realization.linked_datasets = [mock.MagicMock(dataset_type=DatasetTypes.TRIBS_OUT_MRF)]
+    realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE.resource_id = 'scenario-mesh'
+    session = mock.MagicMock()
+
+    with caplog.at_level('WARNING'):
+        mesh = TribsSpatialManager.output_mesh_dataset(realization, session)
+
+    assert mesh is session.query.return_value.get.return_value
+    session.query.return_value.get.assert_called_once_with('scenario-mesh')
+    assert 'Realization r-1 has no Output Mesh dataset' in caplog.text
+
+
+def test_output_mesh_dataset_without_any_mesh_says_so():
+    realization = mock.MagicMock(id='r-1')
+    realization.linked_datasets = []
+    realization.input_file.files_and_pathnames.mesh_generation.INPUTDATAFILE.resource_id = None
+
+    with pytest.raises(ValueError, match='Realization r-1 has no mesh to draw its output on'):
+        TribsSpatialManager.output_mesh_dataset(realization, mock.MagicMock())
