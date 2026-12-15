@@ -8,7 +8,8 @@ from tethysext.atcore.models.app_users import Resource
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
-from tribs_adapter.io.legacy.input_file import tRIBSInput, FileDatabasePath
+from tribs_adapter.io.file_paths import FileDatabasePath
+from tribs_adapter.io.input_file import InputFileError, tRIBSInput
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
@@ -129,8 +130,12 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         Args:
             project: Project that this Scenario belongs to.
             srid: SRID of spatial datasets in the Scenario. Required if input_file provided.
-            input_file: Path to the tRIBS Input File.
+            input_file: Path to the tRIBS Input File, in the tRIBS 6 format.
             spatial_manager: If given, use this spatial manager to generate visualizations for linked datasets.
+
+        Raises:
+            LegacyInputFileError: If input_file is in the tRIBS 5.x format. The message names what gives it away.
+            InputFileError: If a file that input_file names cannot be read.
         """
         from .dataset import Dataset
 
@@ -164,7 +169,12 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
             # Iterate through file cards and fields in the input file
             for card, field in tribs_input.files(mode=tribs_input.FilesMode.INPUT_ONLY):
                 # Get paths for the card and verify files exist
-                existing_file_paths = tribs_input.expand_paths(card, model_root)
+                try:
+                    existing_file_paths = tribs_input.expand_paths(card, model_root)
+                except Exception as e:
+                    raise InputFileError(
+                        f'Could not read "{field.path}", the file given for {card} in "{input_file.name}": {e}'
+                    ) from e
                 if len(existing_file_paths) < 1:
                     continue
 
@@ -282,7 +292,9 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
             d['attributes'].pop('input_file')
 
         # Add custom properties for Projects
+        d['attributes'].pop('tribs_version', None)
         d.update({
+            'tribs_version': self.tribs_version,
             'input_file': self.input_file.model_dump() if self.input_file else None,
             'linked_datasets': [{
                 'id': dataset.id,

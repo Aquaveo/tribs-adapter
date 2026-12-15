@@ -20,6 +20,9 @@ from .scenario_data import (
 )
 from .serialization_data import serialized_project, replace_random_vals, replace_random_vals_str
 
+# These tests are about scenarios as stored before the tRIBS 6 upgrade (tRIBS 5.x models)
+pytestmark = pytest.mark.usefixtures('tribs_5_uploads')
+
 
 def test_scenario_project_property(db_session, minimal_project, minimal_scenario):
     minimal_scenario.project = minimal_project
