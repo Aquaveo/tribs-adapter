@@ -4,7 +4,10 @@ import json
 import pytest
 
 from tribs_adapter.io import options
-from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection, tRIBSInput
+from tribs_adapter.io.input_file import (
+    FileDatabasePath, FileDatabasePathCollection, LegacyInputFileError, find_legacy_cards, tRIBSInput
+)
+from tribs_adapter.io.legacy import input_file as tribs_5
 from tribs_adapter.io.util import parse_in_file
 
 BENCHMARKS = ['salas_snow', 'cf01']
@@ -274,3 +277,97 @@ def test_an_option_card_takes_the_tribs_6_values_and_no_other(card, valid):
     for value in (min(valid) - 1, max(valid) + 1):
         with pytest.raises(ValueError):
             tRIBSInput.from_flat_dict({card: str(value)}, 'model.in')
+
+
+@pytest.mark.parametrize('cards,found', [
+    ({'OPTMESHINPUT': '8'}, ['OPTMESHINPUT 8']),
+    ({'OPTMESHINPUT': '3'}, ['OPTMESHINPUT 3']),
+    ({'RAINSOURCE': '3'}, ['RAINSOURCE 3']),
+    ({'OPTINTERCEPT': '2'}, ['OPTINTERCEPT 2']),
+    ({'OPTEVAPOTRANS': '4'}, ['OPTEVAPOTRANS 4']),
+    ({'OUTHYDROFILENAME': 'Output/hyd/model'}, ['OUTHYDROFILENAME']),
+    ({'OPTHEADER': '1', 'OPTVIZ': '0', 'CONVERTDATA': '0'}, ['OPTHEADER', 'OPTVIZ', 'CONVERTDATA']),
+    ({'STOCHASTICMODE': '0', 'FORECASTMODE': '0'}, ['STOCHASTICMODE', 'FORECASTMODE']),
+])
+def test_find_legacy_cards_names_what_only_a_tribs_5_file_has(cards, found):
+    assert find_legacy_cards(cards) == found
+
+
+@pytest.mark.parametrize('cards', [
+    {'OPTMESHINPUT': '2', 'RAINSOURCE': '2', 'OPTINTERCEPT': '1', 'OPTEVAPOTRANS': '2'},
+    {'OUTHYDROFILENAME': 'None', 'OPTHEADER': ''},
+    {'RUNTIME': '12'},
+])
+def test_find_legacy_cards_finds_nothing_in_a_tribs_6_file(cards):
+    assert find_legacy_cards(cards) == []
+
+
+@pytest.mark.parametrize('name', BENCHMARKS)
+def test_the_tribs_6_benchmark_files_are_not_taken_for_tribs_5(name, v6_dir):
+    assert find_legacy_cards(parse_in_file(v6_dir / f'{name}.in')) == []
+
+
+@pytest.mark.parametrize('name', ['salas.in', 'smallbasin.in'])
+def test_from_input_file_refuses_a_tribs_5_file(name, input_files_dir):
+    with pytest.raises(LegacyInputFileError) as refused:
+        tRIBSInput.from_input_file(input_files_dir / name)
+
+    assert refused.value.cards
+    assert f'"{name}" is a tRIBS 5 input file' in str(refused.value)
+
+
+def test_the_tribs_5_and_tribs_6_models_share_the_file_path_models():
+    stored = tribs_5.tRIBSInput.from_flat_dict({'POINTFILENAME': 'Input/mesh.points'}, 'model.in')
+
+    tribs_input = tRIBSInput().set_value('POINTFILENAME', stored.get_value('POINTFILENAME'))
+
+    assert tribs_input.get_value('POINTFILENAME').path == 'Input/mesh.points'
+
+
+def test_files_knows_the_file_cards_tribs_6_added():
+    tribs_input = tRIBSInput()
+    cards = ['SNOWFILENAME', 'RSPARAMFILE', 'DYNVARFILE', 'RESPOLYGONID']
+    for card in cards:
+        tribs_input.set_value(card, f'Input/{card.lower()}')
+
+    found = [card for card, _ in tribs_input.files(mode=tRIBSInput.FilesMode.INPUT_ONLY)]
+
+    assert sorted(found) == sorted(cards)
+
+
+@pytest.mark.parametrize('card,file_name,accepted', [
+    ('SNOWFILENAME', 'snow.spf', True), ('SNOWFILENAME', 'snow.txt', False), ('GRAPHFILE', 'mesh.reach', True),
+    ('RSPARAMFILE', 'stomata.txt', True), ('DYNVARFILE', 'variables.txt', True),
+])
+def test_expand_paths_takes_the_files_of_the_cards_tribs_6_added(card, file_name, accepted, tmp_path, recwarn):
+    (tmp_path / file_name).write_text('content')
+    tribs_input = tRIBSInput().set_value(card, file_name)
+
+    paths = tribs_input.expand_paths(card, tmp_path)
+
+    assert paths == ([tmp_path / file_name] if accepted else [])
+
+
+def test_paths_from_xdf_reads_a_station_file(tmp_path, recwarn):
+    (tmp_path / 'Weather').mkdir()
+    (tmp_path / 'Weather' / 'a.mdf').write_text('data')
+    sdf = tmp_path / 'Weather' / 'stations.sdf'
+    sdf.write_text('ID,DataFile,Northing,Easting,Elevation\n1,Weather/a.mdf,3803086.73,344471.39,1569\n'
+                   '2, Weather/missing.mdf ,3803086.73,344471.39,1569\n\n')
+
+    paths = tRIBSInput().paths_from_xdf(tmp_path, sdf)
+
+    assert paths == [tmp_path / 'Weather' / 'a.mdf']
+    assert any('missing.mdf' in str(warning.message) for warning in recwarn)
+
+
+def test_paths_from_xdf_reads_a_grid_file(tmp_path):
+    (tmp_path / 'grids').mkdir()
+    for name in ('VH010120.asc', 'VH010220.asc', 'LA.asc', 'other.asc'):
+        (tmp_path / 'grids' / name).write_text('grid')
+    gdf = tmp_path / 'landcover.gdf'
+    gdf.write_text('Variable,BasePath,FileExtension\nVH,grids/VH,asc\nLA,grids/LA.asc,asc\nTF,NO_DATA,asc\n')
+
+    paths = tRIBSInput().paths_from_xdf(tmp_path, gdf)
+
+    assert sorted(path.name for path in paths) == ['LA.asc', 'VH010120.asc', 'VH010220.asc']

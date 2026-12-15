@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Generator, Tuple, get_args
 import warnings
 
-from pydantic import UUID4, BaseModel, BeforeValidator, ConfigDict, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
@@ -15,61 +15,53 @@ from tribs_adapter.io.options import (
     OptLuInterp, OptMeshInput, OptMetData, OptParallelMode, OptPercolation, OptRadShelt, OptRainDistribution,
     OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon, OptSnow, OptSoilType, OptWidthInterpolation
 )
+from tribs_adapter.io.file_paths import NOT_SET, FileDatabasePath, FileDatabasePathCollection
 import tribs_adapter.io.renderer as renderer
 from tribs_adapter.io.util import datetime_from_str, parse_in_file
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 
-# tRIBS 6 input files write this word for a value that is not set (e.g. "RESTARTINTRVL" followed by "None").
-NOT_SET = 'None'
+# What marks an input file as tRIBS 5.x. Several option numbers stay valid in tRIBS 6 with another meaning
+# (RAINSOURCE 2 was radar and is rain gauges now), so a 5.x file must be refused, not read.
+LEGACY_OPTION_VALUES = {  # card -> smallest value that only tRIBS 5.x has
+    'OPTMESHINPUT': 3,
+    'RAINSOURCE': 3,
+    'OPTINTERCEPT': 2,
+    'OPTEVAPOTRANS': 3,
+}
+LEGACY_ONLY_CARDS = ('OPTHEADER', 'OPTVIZ', 'CONVERTDATA', 'STOCHASTICMODE', 'FORECASTMODE', 'OUTHYDROFILENAME')
+
+
+class InputFileError(ValueError):
+    """A tRIBS input file, or a file it names, cannot be used. The message is written for the person who gave it."""
+
+
+class LegacyInputFileError(InputFileError):
+    """The input file is in the tRIBS 5.x format. `cards` lists what gives it away, e.g. ['RAINSOURCE 3']."""
+    def __init__(self, file_name: str, cards: list[str]):
+        super().__init__(file_name, cards)
+        self.file_name = file_name
+        self.cards = cards
+
+    def __str__(self):
+        return (
+            f'"{self.file_name}" is a tRIBS 5 input file, which tRIBS 6 cannot run ({", ".join(self.cards)}). '
+            'Convert the model to the tRIBS 6 format and upload it again.'
+        )
+
+
+def find_legacy_cards(flat_dict: dict[str, Any]) -> list[str]:
+    """What in the given cards (card -> value text) only a tRIBS 5.x input file has. Empty for a tRIBS 6 file."""
+    found = []
+    for card, first_legacy_value in LEGACY_OPTION_VALUES.items():
+        value = str(flat_dict.get(card, '')).strip()
+        if value.isdigit() and int(value) >= first_legacy_value:
+            found.append(f'{card} {value}')
+    found.extend(card for card in LEGACY_ONLY_CARDS if flat_dict.get(card) not in (None, '', NOT_SET))
+    return found
+
 
 # Supporting Types and Models ---------------------------------------------------------------------------------------- #
 TribsDatetime = Annotated[datetime, BeforeValidator(lambda v: datetime_from_str(v))]
-
-
-class FileDatabasePath(BaseModel):
-    resource_id: UUID4 | list[UUID4] | None = None
-    file_collection_id: UUID4 | list[UUID4] | None = None
-    file_collection_paths: list[str] | list[list[str]] = list()
-    path: str = ""
-
-    @model_validator(mode='before')
-    def validate_model(cls, data: str | dict[str, Any]):
-        if isinstance(data, str):
-            data = '' if data == NOT_SET else data
-            return {
-                "resource_id": None,
-                "file_collection_id": None,
-                "file_collection_paths": list(),
-                "path": data,
-            }
-        elif isinstance(data, dict):
-            # Set empty string values for IDs to None
-            if data.get('resource_id', "") == "":
-                data['resource_id'] = None
-            if data.get('file_collection_id', "") == "":
-                data['file_collection_id'] = None
-            if data.get('path') == NOT_SET:
-                data['path'] = ''
-            return data
-        raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
-
-
-class FileDatabasePathCollection(BaseModel):
-    file_database_paths: list[FileDatabasePath] = list()
-    path: str = ""
-
-    @model_validator(mode='before')
-    def validate_model(cls, data: str | dict[str, Any]):
-        if isinstance(data, str):
-            return {
-                "file_database_paths": list(),
-                "path": '' if data == NOT_SET else data,
-            }
-        elif isinstance(data, dict):
-            if data.get('path') == NOT_SET:
-                data['path'] = ''
-            return data
-        raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
 
 class CardGroup(BaseModel):
@@ -265,9 +257,16 @@ class tRIBSInput(BaseModel):
 
     @classmethod
     def from_input_file(cls, input_file: Path | str) -> "tRIBSInput":
-        """Create a new tRIBSInput instance from the contents of the given tRIBS Model Input File (*.in)."""
+        """Create a new tRIBSInput instance from the contents of the given tRIBS Model Input File (*.in).
+
+        Raises:
+            LegacyInputFileError: If the file is in the tRIBS 5.x format.
+        """
         flat_dict = parse_in_file(input_file)
         input_file_name = Path(input_file).name
+        legacy_cards = find_legacy_cards(flat_dict)
+        if legacy_cards:
+            raise LegacyInputFileError(input_file_name, legacy_cards)
         return cls.from_flat_dict(flat_dict, input_file_name)
 
     @classmethod
@@ -528,7 +527,7 @@ class tRIBSInput(BaseModel):
         return existing_file_paths
 
     def paths_from_xdf(self, model_root: Path | str, file_path: Path | str) -> list[Path]:
-        """Extact a list of files from an SDF or GDF file.
+        """Extract a list of files from a tRIBS 6 SDF or GDF file (comma separated, one header line).
 
         Args:
             model_root: The root directory of the model files.
@@ -539,23 +538,19 @@ class tRIBSInput(BaseModel):
         """
         GDF = '.gdf'
         SDF = '.sdf'
+        NO_DATA = 'NO_DATA'  # a GDF variable that has no grids
         paths = []
         model_root = Path(model_root)
         file_path = Path(file_path)
 
         with file_path.open() as f:
-            lines = f.readlines()
-
-        # Skip lines that don't list files
-        if file_path.suffix == SDF:
-            lines = lines[1:]  # First line
-        elif file_path.suffix == GDF:
-            lines = lines[2:]  # First two lines
+            lines = [line.strip() for line in f.readlines()[1:]]  # the first line names the columns
 
         for line in lines:
-            cols = line.split()
-
-            # SDF: StationID FilePath Param1 or GDF: ParamN or Param GridFilePath GridExtension
+            # SDF: ID,DataFile,Northing,Easting,Elevation or GDF: Variable,BasePath,FileExtension
+            cols = [col.strip() for col in line.split(',')]
+            if len(cols) < 2 or not cols[1] or cols[1] == NO_DATA:
+                continue
             nested_file_path = model_root / Path(cols[1])
 
             if file_path.suffix == SDF:
