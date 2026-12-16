@@ -48,9 +48,9 @@ expected_datasets_salas = [
         'description': 'Control File for Test Realization.'
     },
     {
-        'name': 'Qout File',
+        'name': 'Streamflow at Outlet',
         'type': DatasetTypes.TRIBS_OUT_QOUT,
-        'description': 'Qout File for Test Realization.'
+        'description': 'Streamflow at Outlet for Test Realization.'
     },    {
         'name': 'Output Mesh',
         'type': DatasetTypes.TRIBS_OUTPUT_MESH,
@@ -106,9 +106,9 @@ expected_datasets_examplebasin = [
         'description': 'Control File for Test Realization.'
     },
     {
-        'name': 'Qout File',
+        'name': 'Streamflow at Outlet',
         'type': DatasetTypes.TRIBS_OUT_QOUT,
-        'description': 'Qout File for Test Realization.'
+        'description': 'Streamflow at Outlet for Test Realization.'
     },    {
         'name': 'Output Mesh',
         'type': DatasetTypes.TRIBS_OUTPUT_MESH,
