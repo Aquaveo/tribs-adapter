@@ -14,6 +14,7 @@ import csv
 import logging
 import os
 import re
+from itertools import islice
 
 import pandas as pd
 
@@ -25,6 +26,16 @@ NODE_ID_COLUMN = 'NodeID'
 NODE_TIME_COLUMN = 'Time_hr'  # pixel and qout files
 BASIN_TIME_COLUMN = 'Time'  # mrf and rft files
 OUTLET = 'Outlet'
+
+# Every reader decodes the same way, whatever the platform's locale: a byte that is not UTF-8 becomes U+FFFD, which is
+# not a number, so the line by line reader names its line instead of failing to decode the file
+ENCODING = 'utf-8'
+ENCODING_ERRORS = 'replace'
+
+# Before pandas 3.1 the default float converter of read_csv can be one unit in the last place off float() for values
+# with 17 significant digits; from 3.1 every converter is the correctly rounded one and float_precision is deprecated
+_PANDAS_VERSION = tuple(int(part) for part in pd.__version__.split('.')[:2])
+_FLOAT_PRECISION = {'float_precision': 'round_trip'} if _PANDAS_VERSION < (3, 1) else {}
 
 _COLUMN_NUMBER = re.compile(r'\s*\d+-')
 _NUMBERED_HEADER = re.compile(r'^\s*1-')
@@ -39,6 +50,11 @@ def parse_header(header_line):
     return [canonical_layer_name(column) for column in columns]
 
 
+def _open(path):
+    """``path`` opened for reading text, decoded as ``read_csv`` decodes it."""
+    return open(path, 'r', encoding=ENCODING, errors=ENCODING_ERRORS)
+
+
 def _read_rows(path, header_lines, columns):
     """The data rows of ``path`` (everything after its first ``header_lines`` lines) as a DataFrame of floats.
 
@@ -48,7 +64,10 @@ def _read_rows(path, header_lines, columns):
     """
     try:
         # QUOTE_NONE: a quote is part of a value, and so not a number, as it is when read line by line
-        frame = pd.read_csv(path, sep=r'\s+', header=None, skiprows=header_lines, dtype=float, quoting=csv.QUOTE_NONE)
+        frame = pd.read_csv(
+            path, sep=r'\s+', header=None, skiprows=header_lines, dtype=float, quoting=csv.QUOTE_NONE,
+            encoding=ENCODING, encoding_errors=ENCODING_ERRORS, **_FLOAT_PRECISION
+        )
     except ValueError:  # also pandas' ParserError (a row longer than the first) and EmptyDataError (no rows)
         return _read_rows_by_line(path, header_lines, columns)
     # A row shorter than the first is filled with nan, which a file may also hold as a value: the lines tell
@@ -60,20 +79,21 @@ def _read_rows(path, header_lines, columns):
 
 def _read_rows_by_line(path, header_lines, columns):
     rows = []
-    with open(path, 'r') as f:
-        lines = f.readlines()[header_lines:]
-    for number, line in enumerate(lines, start=header_lines + 1):
-        tokens = line.split()
-        if not tokens:
-            continue
-        if len(tokens) != len(columns):
-            raise ValueError(
-                f'Line {number} of {os.path.basename(path)} has {len(tokens)} values for {len(columns)} columns.'
-            )
-        try:
-            rows.append([float(token) for token in tokens])
-        except ValueError:
-            raise ValueError(f'Line {number} of {os.path.basename(path)} holds a value that is not a number.') from None
+    with _open(path) as f:
+        for number, line in enumerate(islice(f, header_lines, None), start=header_lines + 1):
+            tokens = line.split()
+            if not tokens:
+                continue
+            if len(tokens) != len(columns):
+                raise ValueError(
+                    f'Line {number} of {os.path.basename(path)} has {len(tokens)} values for {len(columns)} columns.'
+                )
+            try:
+                rows.append([float(token) for token in tokens])
+            except ValueError:
+                raise ValueError(
+                    f'Line {number} of {os.path.basename(path)} holds a value that is not a number.'
+                ) from None
     if not rows:
         raise ValueError(f'{os.path.basename(path)} has no data rows.')
     return pd.DataFrame(rows, columns=columns)
@@ -86,7 +106,7 @@ def read_node_file(path):
         ValueError: naming the file, when the header gives no columns or no time column, when a row does not match
             the header or when there is no data. A file that cannot be read must fail the layer, not empty it.
     """
-    with open(path, 'r') as f:
+    with _open(path) as f:
         header_line = f.readline()
     columns = parse_header(header_line) if header_line else []
     if NODE_TIME_COLUMN not in columns:
@@ -98,7 +118,7 @@ def read_node_file(path):
 
 def node_file_variables(path):
     """The variables of a ``.pixel`` or ``.qout`` file: its columns without the node ID and the time."""
-    with open(path, 'r') as f:
+    with _open(path) as f:
         columns = parse_header(f.readline())
     return [column for column in columns if column not in (NODE_ID_COLUMN, NODE_TIME_COLUMN)]
 
@@ -115,7 +135,7 @@ def read_basin_file(path):
         ValueError: naming the file, when it has no ``Time`` column, a row does not match the header or there is no
             data.
     """
-    with open(path, 'r') as f:
+    with _open(path) as f:
         header_line, units_line = f.readline(), f.readline()
     header = header_line.rstrip('\r\n').split('\t') if header_line else []
     unit_cells = units_line.rstrip('\r\n').split('\t') if units_line else []
@@ -182,7 +202,7 @@ def read_basin_series(path):
 def pixel_file_node(path):
     """The node ID a ``.pixel`` file is for: the one in its first data row. Only the top of the file is read."""
     name = os.path.basename(path)
-    with open(path, 'r') as f:
+    with _open(path) as f:
         columns = parse_header(f.readline())
         if NODE_ID_COLUMN not in columns:
             raise ValueError(f'Could not find the {NODE_ID_COLUMN} column in the header of {name}.')

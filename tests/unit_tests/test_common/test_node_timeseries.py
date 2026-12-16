@@ -248,7 +248,10 @@ WELL_FORMED = [
     ('tabs0002_00.mrf', 2, 'Time\tSrf\t\nhr\tm3/s\t\n1.0\t0.25\t\n2.0\t0.50\t\n'),
     ('windows.pixel', 1, 'NodeID Time_hr\r\n7 1.0\r\n7 2.0\r\n'),
     ('blanks.pixel', 1, 'NodeID Time_hr\n\n7 1.0\n   \n7 2.0\n\n'),
-    ('digits.pixel', 1, 'NodeID Time_hr\n7 0.30000000000000004\n7 1.7976931348623157e+308\n'),
+    # The values of the third column are one unit in the last place off with the default converter of pandas
+    # before 3.1
+    ('digits.pixel', 1, 'NodeID Time_hr Nwt_mm\n7 0.30000000000000004 456.09496374389732\n'
+     '7 1.7976931348623157e+308 66177372662379442e-3\n'),
 ]
 WELL_FORMED_IDS = ['pixel', 'qout', 'mrf', 'trailing tabs', 'windows line ends', 'blank lines', 'all the digits']
 NAN_AND_INF = ('nan.pixel', 1, 'NodeID Time_hr\n7 nan\n7 inf\n')
@@ -293,6 +296,23 @@ def test_read_rows_reads_a_well_formed_file_without_going_line_by_line(tmp_path,
 def test_read_node_file_names_the_line_the_fast_read_gives_up_on(tmp_path, text, message):
     with pytest.raises(ValueError, match=message):
         nts.read_node_file(_write(tmp_path / 'bad.pixel', text))
+
+
+def test_read_node_file_names_the_line_of_a_byte_that_is_not_utf_8(tmp_path):
+    path = tmp_path / 'bad.pixel'
+    path.write_bytes(b'NodeID Time_hr Nwt_mm\n1 1.0 2.0\n1 2.0 \xb03.0\n')
+
+    with pytest.raises(ValueError, match='Line 3 of bad.pixel holds a value that is not a number'):
+        nts.read_node_file(str(path))
+
+
+def test_read_node_file_reads_a_header_with_a_byte_that_is_not_utf_8(tmp_path):
+    path = tmp_path / 'a.pixel'
+    path.write_bytes(b'NodeID Time_hr Tsoil_\xb0C\n1 1.0 2.5\n')
+
+    frame = nts.read_node_file(str(path))
+
+    assert frame.to_numpy().tolist() == [[1.0, 1.0, 2.5]]
 
 
 def test_read_basin_file_counts_a_blank_units_line_as_the_units_line(tmp_path):
