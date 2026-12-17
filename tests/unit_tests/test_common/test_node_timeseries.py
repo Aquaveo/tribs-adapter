@@ -111,9 +111,10 @@ def test_pixel_files_by_node_uses_the_node_in_the_file_not_the_file_name(tmp_pat
     node_1656 = _write(tmp_path / 'salas1656.pixel', PLAIN_PIXEL)
     node_56 = _write(tmp_path / 'salas56.pixel', PLAIN_PIXEL.replace('    1656 ', '      56 '))
 
-    by_node = nts.pixel_files_by_node([node_1656, node_56])
+    by_node, skipped = nts.pixel_files_by_node([node_1656, node_56])
 
     assert by_node == {1656: node_1656, 56: node_56}
+    assert skipped == []
 
 
 def test_pixel_file_node_reads_only_the_top_of_the_file(tmp_path):
@@ -132,19 +133,38 @@ def test_pixel_file_node_names_the_file_it_cannot_read(tmp_path, text, message):
         nts.pixel_file_node(_write(tmp_path / 'bad.pixel', text))
 
 
-def test_pixel_files_by_node_needs_the_node_column(tmp_path):
-    path = _write(tmp_path / 'salas_Outlet.qout', QOUT)
+def test_pixel_files_by_node_skips_a_file_it_cannot_read_and_says_why(tmp_path, caplog):
+    """One bad file among good ones costs only its own node: the others are still found."""
+    good = _write(tmp_path / 'salas1656.pixel', PLAIN_PIXEL)
+    _write(tmp_path / 'salas_Outlet.pixel', QOUT)  # no NodeID column
+    _write(tmp_path / 'salas7.pixel', 'NodeID Time_hr Nwt_mm\n')  # no rows
 
-    with pytest.raises(ValueError, match='Could not find the NodeID column in the header of salas_Outlet.qout'):
-        nts.pixel_files_by_node([path])
+    by_node, skipped = nts.pixel_files_by_node(sorted(str(p) for p in tmp_path.iterdir()))
+
+    assert by_node == {1656: good}
+    assert skipped == [
+        'salas7.pixel has no data rows.',
+        'Could not find the NodeID column in the header of salas_Outlet.pixel.',
+    ]
+    assert 'Skipped salas7.pixel' in caplog.text
+
+
+def test_qout_files_by_point_skips_a_file_whose_name_gives_no_node(caplog):
+    files = ['/out/hyd/salas_Outlet.qout', '/out/hyd/salas_final.qout', '/out/hyd/salas_7.qout']
+
+    by_point, skipped = nts.qout_files_by_point(files)
+
+    assert by_point == {'Outlet': '/out/hyd/salas_Outlet.qout', '7': '/out/hyd/salas_7.qout'}
+    assert skipped == ['Could not tell the node of salas_final.qout: its name does not end in _Outlet or _<node ID>.']
+    assert 'Skipped salas_final.qout' in caplog.text
 
 
 def test_qout_files_by_point_takes_the_point_from_the_name():
     files = ['/out/hyd/salas_Outlet.qout', '/out/hyd/salas_1148.qout', '/out/hyd/small_basin_0.qout']
 
-    assert nts.qout_files_by_point(files) == {
+    assert nts.qout_files_by_point(files) == ({
         'Outlet': '/out/hyd/salas_Outlet.qout', '1148': '/out/hyd/salas_1148.qout', '0': '/out/hyd/small_basin_0.qout'
-    }
+    }, [])
 
 
 @pytest.mark.parametrize('relative_path, rows, columns', [
@@ -162,7 +182,7 @@ def test_qout_files_by_point_uses_the_first_file_by_name_for_a_point_named_twice
     """Output of two runs in one folder: the same file is used every time, and the other one is logged."""
     files = ['/out/hyd/smallbasin_Outlet.qout', '/out/hyd/examplebasin_Outlet.qout', '/out/hyd/smallbasin_7.qout']
 
-    by_point = nts.qout_files_by_point(files)
+    by_point, _ = nts.qout_files_by_point(files)
 
     assert by_point == {'Outlet': '/out/hyd/examplebasin_Outlet.qout', '7': '/out/hyd/smallbasin_7.qout'}
     assert 'smallbasin_Outlet.qout is for the same point as examplebasin_Outlet.qout' in caplog.text
@@ -187,7 +207,7 @@ def test_pixel_files_by_node_uses_the_first_file_by_name_for_a_node_named_twice(
     first = _write(tmp_path / 'examplebasin1656.pixel', PLAIN_PIXEL)
     second = _write(tmp_path / 'smallbasin1656.pixel', PLAIN_PIXEL)
 
-    assert nts.pixel_files_by_node([second, first]) == {1656: first}
+    assert nts.pixel_files_by_node([second, first]) == ({1656: first}, [])
     assert 'smallbasin1656.pixel is for the same node as examplebasin1656.pixel' in caplog.text
 
 
