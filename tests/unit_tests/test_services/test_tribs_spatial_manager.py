@@ -721,6 +721,15 @@ def test_create_tribs_czml_layer_for_qout_skips_the_files_it_cannot_use(tsm, tmp
     ]
 
 
+def test_create_tribs_czml_layer_fails_when_no_qout_file_can_be_used(tsm, tmp_path, files_dir):
+    dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_QOUT, 'simple_Outlet.qout')
+    (tmp_path / 'simple_Outlet.qout').rename(tmp_path / 'simple_final.qout')
+
+    with pytest.raises(ValueError, match='None of the files of dataset ds-1 could be read: Could not tell the node of '
+                       'simple_final.qout'):
+        tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
+
+
 def test_create_tribs_czml_layer_fails_when_no_variable_is_offered(tsm, tmp_path, files_dir):
     """A qout file with only hidden columns would leave a layer of gray points: fail it instead."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_QOUT, 'simple_Outlet.qout')

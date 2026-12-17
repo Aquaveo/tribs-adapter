@@ -1148,7 +1148,9 @@ class TribsSpatialManager(ResourceSpatialManager):
             for point, path in sorted(files_by_point.items()):
                 node_id = outlet_node if point == OUTLET else int(point)
                 if node_id == outlet_node and point != OUTLET and OUTLET in files_by_point:
-                    continue  # the outlet's interior-node file repeats <base>_Outlet.qout
+                    # the outlet's interior-node file repeats <base>_Outlet.qout (and is left out even when that one
+                    # cannot be read: the warning names it)
+                    continue
                 # The point is named as its file is, which is also how the plot asks for it
                 add_point(f'point_{point} [{dataset_id}]', node_id, path)
             self._check_any_point_read(dataset, frames, warnings)

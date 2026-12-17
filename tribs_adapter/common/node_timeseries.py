@@ -104,7 +104,8 @@ def read_node_file(path):
 
     Raises:
         ValueError: naming the file, when the header gives no columns or no time column, when a row does not match
-            the header or when there is no data. A file that cannot be read must fail the layer, not empty it.
+            the header or when there is no data: a file that cannot be read is never read as an empty one. The
+            caller decides whether that fails its layer or leaves the file out.
     """
     with _open(path) as f:
         header_line = f.readline()
