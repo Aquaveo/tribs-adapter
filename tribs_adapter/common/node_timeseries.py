@@ -104,7 +104,8 @@ def read_node_file(path):
 
     Raises:
         ValueError: naming the file, when the header gives no columns or no time column, when a row does not match
-            the header or when there is no data. A file that cannot be read must fail the layer, not empty it.
+            the header or when there is no data: a file that cannot be read is never read as an empty one. The
+            caller decides whether that fails its layer or leaves the file out.
     """
     with _open(path) as f:
         header_line = f.readline()
@@ -229,19 +230,29 @@ def pixel_file_node(path):
 
 
 def pixel_files_by_node(pixel_files):
-    """``{node ID: path}`` of ``.pixel`` files, by the node ID in the first data row of each file. The file name is
-    not used: ``salas1656.pixel`` also ends in 56 and 6. When two files are for the same node, the first by file
-    name is used, for the map and the plot alike, and the other is logged."""
-    by_node = {}
+    """The ``.pixel`` files by the node ID in the first data row of each file. The file name is not used:
+    ``salas1656.pixel`` also ends in 56 and 6. When two files are for the same node, the first by file name is used,
+    for the map and the plot alike, and the other is logged.
+
+    Returns:
+        ``(by_node, skipped)``: ``{node ID: path}``, and why each file whose node could not be read was left out (one
+        message per file, naming it). One bad file must not cost the other nodes their output.
+    """
+    by_node, skipped = {}, []
     for path in sorted(pixel_files, key=os.path.basename):
-        node = pixel_file_node(path)
+        try:
+            node = pixel_file_node(path)
+        except ValueError as e:
+            log.warning(f'Skipped {os.path.basename(path)}: {e}')
+            skipped.append(str(e))
+            continue
         if node in by_node:
             log.warning(
                 f'{os.path.basename(path)} is for the same node as {os.path.basename(by_node[node])}: ignored.'
             )
             continue
         by_node[node] = path
-    return by_node
+    return by_node, skipped
 
 
 def qout_point(path):
@@ -260,16 +271,26 @@ def qout_point(path):
 
 
 def qout_files_by_point(qout_files):
-    """``{point: path}`` of ``.qout`` files (see ``qout_point``). When two files are for the same point (output of
-    two runs with different base names in one folder), the first by file name is used, for the map and the plot
-    alike, and the other is logged."""
-    by_point = {}
+    """The ``.qout`` files by point (see ``qout_point``). When two files are for the same point (output of two runs
+    with different base names in one folder), the first by file name is used, for the map and the plot alike, and the
+    other is logged.
+
+    Returns:
+        ``(by_point, skipped)``: ``{point: path}``, and why each file whose name gives no point was left out (one
+        message per file, naming it).
+    """
+    by_point, skipped = {}, []
     for path in sorted(qout_files, key=os.path.basename):
-        point = qout_point(path)
+        try:
+            point = qout_point(path)
+        except ValueError as e:
+            log.warning(f'Skipped {os.path.basename(path)}: {e}')
+            skipped.append(str(e))
+            continue
         if point in by_point:
             log.warning(
                 f'{os.path.basename(path)} is for the same point as {os.path.basename(by_point[point])}: ignored.'
             )
             continue
         by_point[point] = path
-    return by_point
+    return by_point, skipped

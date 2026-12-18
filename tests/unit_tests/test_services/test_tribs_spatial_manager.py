@@ -634,15 +634,35 @@ def test_create_tribs_czml_layer_for_a_plain_pixel_header(tsm, tmp_path, files_d
     assert _added(tmp_path, meta['variables'][0]['values'])['values'] == [[4033.7, 4043.7, 4053.7]]
 
 
-def test_create_tribs_czml_layer_fails_for_a_pixel_file_it_cannot_read(tsm, tmp_path, files_dir):
-    """A header that gives no variables fails the layer instead of leaving it empty."""
+def test_create_tribs_czml_layer_fails_when_no_pixel_file_can_be_read(tsm, tmp_path, files_dir):
+    """A layer without a single readable file fails instead of being left empty, and says why."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_PIXEL, 'simple.pixel')
     (tmp_path / 'simple.pixel').write_text('not a header\n1 2 3\n')
 
-    with pytest.raises(ValueError, match='Could not find the NodeID column in the header of simple.pixel'):
+    with pytest.raises(
+        ValueError, match='None of the files of dataset ds-1 could be read: Could not find the NodeID column in the '
+        'header of simple.pixel'
+    ):
         tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
 
     dataset.file_collection_client.add_item.assert_not_called()
+
+
+def test_create_tribs_czml_layer_skips_the_pixel_files_it_cannot_read(tsm, tmp_path, files_dir):
+    """One bad file costs only its own node: the layer keeps the others and says which files it left out."""
+    dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_PIXEL, 'simple.pixel')
+    lines = (tmp_path / 'simple.pixel').read_text().splitlines()
+    # node 2 with a row that is not a number further down, and a node the mesh does not have
+    (tmp_path / 'simple2.pixel').write_text('\n'.join([lines[0], lines[1].replace(' 1 ', ' 2 ', 1), 'x y z']) + '\n')
+    (tmp_path / 'simple99.pixel').write_text('\n'.join([lines[0], lines[1].replace(' 1 ', ' 99 ', 1)]) + '\n')
+
+    meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
+
+    assert [entity['id'] for entity in _added(tmp_path, 'ds-1.czml')[1:]] == ['point_1 [ds-1]']
+    assert meta['warnings'] == [
+        'Line 3 of simple2.pixel has 3 values for 7 columns.',
+        'simple99.pixel is for node 99, which the mesh does not have.',
+    ]
 
 
 def test_create_tribs_czml_layer_fails_without_an_output_file(tsm, tmp_path, files_dir):
@@ -683,11 +703,30 @@ def test_create_tribs_czml_layer_for_qout_keeps_the_node_name_of_an_outlet_witho
     assert [entity['id'] for entity in _added(tmp_path, 'ds-1.czml')[1:]] == ['point_0 [ds-1]']
 
 
-def test_create_tribs_czml_layer_for_qout_fails_for_a_node_the_mesh_does_not_have(tsm, tmp_path, files_dir):
+def test_create_tribs_czml_layer_for_qout_skips_the_files_it_cannot_use(tsm, tmp_path, files_dir):
+    """A node the mesh does not have, a name that gives no node and rows that cannot be read each cost only their
+    own file: the outlet is still drawn, and the layer says which files it left out."""
     dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_QOUT, 'simple_Outlet.qout')
     _add_qout_file(tmp_path, 'simple_99.qout')
+    _add_qout_file(tmp_path, 'simple_final.qout')
+    (tmp_path / 'simple_3.qout').write_text('1-Time,hr\t2-Qstrm,m3/s\n0.06\tnot-a-number\n')
 
-    with pytest.raises(ValueError, match='simple_99.qout is for node 99, which the mesh does not have'):
+    meta = tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
+
+    assert [entity['id'] for entity in _added(tmp_path, 'ds-1.czml')[1:]] == ['point_Outlet [ds-1]']
+    assert meta['warnings'] == [
+        'Could not tell the node of simple_final.qout: its name does not end in _Outlet or _<node ID>.',
+        'Line 2 of simple_3.qout holds a value that is not a number.',
+        'simple_99.qout is for node 99, which the mesh does not have.',
+    ]
+
+
+def test_create_tribs_czml_layer_fails_when_no_qout_file_can_be_used(tsm, tmp_path, files_dir):
+    dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_QOUT, 'simple_Outlet.qout')
+    (tmp_path / 'simple_Outlet.qout').rename(tmp_path / 'simple_final.qout')
+
+    with pytest.raises(ValueError, match='None of the files of dataset ds-1 could be read: Could not tell the node of '
+                       'simple_final.qout'):
         tsm.create_tribs_czml_layer(dataset, session, os.listdir(tmp_path), 32612)
 
 
@@ -719,7 +758,20 @@ def test_create_layer_for_qout_dataset_sets_a_value_layer_viz(tsm, tmp_path, fil
     assert qstrm['values'] == 'fdb/fc/czml/values/000_Qstrm_m3-s.json'
     assert (qstrm['name'], qstrm['label']) == ('Qstrm_m3-s', 'Streamflow')
     assert isinstance(qstrm['min'], float) and isinstance(qstrm['max'], float)
+    assert 'warnings' not in viz
     json.dumps(viz)
+
+
+def test_create_layer_for_qout_dataset_names_the_skipped_files_in_the_viz(tsm, tmp_path, files_dir):
+    dataset, session = _czml_dataset(tmp_path, files_dir, DatasetTypes.TRIBS_OUT_QOUT, 'simple_Outlet.qout')
+    _add_qout_file(tmp_path, 'simple_99.qout')
+    dataset.file_collection_client.add_item.side_effect = lambda source: shutil.copytree(source, tmp_path / 'czml')
+    dataset.file_collection.file_database_id = 'fdb'
+    dataset.file_collection.id = 'fc'
+
+    tsm.create_layer_for_dataset(dataset, 32612, session)
+
+    assert _viz_set_on(dataset)['warnings'] == ['simple_99.qout is for node 99, which the mesh does not have.']
 
 
 # --- output_mesh_dataset: the mesh output is drawn on ---------------------------------------------------------------

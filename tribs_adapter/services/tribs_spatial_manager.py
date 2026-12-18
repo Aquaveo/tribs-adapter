@@ -375,6 +375,9 @@ class TribsSpatialManager(ResourceSpatialManager):
                     dict(variable, values=os.path.join(czml_url_dir, variable['values']))
                     if variable.get('values') else variable for variable in meta['variables']
                 ]
+                if meta.get('warnings'):
+                    # Node or outlet files left out of the layer: the app tells the user which and why
+                    viz['warnings'] = meta['warnings']
                 if meta.get('surface'):
                     # Basin output: the mesh surface the app draws in the basin's color
                     viz['surface'] = {
@@ -1095,23 +1098,41 @@ class TribsSpatialManager(ResourceSpatialManager):
         features (``<dataset id>.czml``) and one values file per variable (see ``write_value_layer``).
 
         Returns:
-            list: How each variable is presented and where its values are: ``[{'name': <layer name>, 'label',
-            'units', 'tier', 'description', 'factor', 'min', 'max', 'start', 'end', 'step_hours', 'values'}]``.
-            Labels, units and tiers come from the variable table for the file kinds the sheet covers (mrf, qout)
-            and from the file headers otherwise (pixel, rft). Hidden and ignored variables are left out.
+            tuple: ``(variables, warnings)``. ``variables`` says how each variable is presented and where its values
+            are: ``[{'name': <layer name>, 'label', 'units', 'tier', 'description', 'factor', 'min', 'max', 'start',
+            'end', 'step_hours', 'values'}]``. Labels, units and tiers come from the variable table for the file
+            kinds the sheet covers (mrf, qout) and from the file headers otherwise (pixel, rft). Hidden and ignored
+            variables are left out. ``warnings`` says why each node or outlet file that could not be read, or is for
+            a node the mesh does not have, was left out of the layer (one message per file, naming it): one bad file
+            must not cost the other points their output.
+
+        Raises:
+            ValueError: when no node or outlet file could be read.
 
         ``run_hours`` is the length of the run (RUNTIME), where basin output ends (see ``read_basin_series``).
         """
         dataset_id = str(dataset.id)
-        entities, frames = [], {}
-        if dataset.dataset_type == DatasetTypes.TRIBS_OUT_PIXEL:
-            nodes, _, _, _, _ = get_nodes(node_file, srid)
-            for node_id, path in sorted(pixel_files_by_node(self._dataset_files(dataset, files, '.pixel')).items()):
+        entities, frames, warnings = [], {}, []
+
+        def add_point(entity_id, node_id, path):
+            """Add the point of a node or outlet file, or say why it is left out."""
+            try:
                 if not 0 <= node_id < len(nodes):
                     raise ValueError(f'{os.path.basename(path)} is for node {node_id}, which the mesh does not have.')
-                entity_id = f'point_{node_id} [{dataset_id}]'
-                entities.append(point_entity(entity_id, nodes[node_id][:2]))
-                frames[entity_id] = read_node_file(path)
+                frame = read_node_file(path)
+            except ValueError as e:
+                log.warning(f'Dataset {dataset_id}: skipped {os.path.basename(path)}: {e}')
+                warnings.append(str(e))
+                return
+            entities.append(point_entity(entity_id, nodes[node_id][:2]))
+            frames[entity_id] = frame
+
+        if dataset.dataset_type == DatasetTypes.TRIBS_OUT_PIXEL:
+            nodes, _, _, _, _ = get_nodes(node_file, srid)
+            by_node, warnings = pixel_files_by_node(self._dataset_files(dataset, files, '.pixel'))
+            for node_id, path in sorted(by_node.items()):
+                add_point(f'point_{node_id} [{dataset_id}]', node_id, path)
+            self._check_any_point_read(dataset, frames, warnings)
             time_column = NODE_TIME_COLUMN
             columns = [c for c in next(iter(frames.values())).columns if c not in (NODE_ID_COLUMN, time_column)]
             variables = []
@@ -1123,17 +1144,16 @@ class TribsSpatialManager(ResourceSpatialManager):
             if 2 not in boundary_codes:
                 raise ValueError(f'The mesh of dataset {dataset.id} has no outlet node (boundary code 2).')
             outlet_node = boundary_codes.index(2)
-            files_by_point = qout_files_by_point(self._dataset_files(dataset, files, '.qout'))
+            files_by_point, warnings = qout_files_by_point(self._dataset_files(dataset, files, '.qout'))
             for point, path in sorted(files_by_point.items()):
                 node_id = outlet_node if point == OUTLET else int(point)
-                if not 0 <= node_id < len(nodes):
-                    raise ValueError(f'{os.path.basename(path)} is for node {node_id}, which the mesh does not have.')
                 if node_id == outlet_node and point != OUTLET and OUTLET in files_by_point:
-                    continue  # the outlet's interior-node file repeats <base>_Outlet.qout
+                    # the outlet's interior-node file repeats <base>_Outlet.qout (and is left out even when that one
+                    # cannot be read: the warning names it)
+                    continue
                 # The point is named as its file is, which is also how the plot asks for it
-                entity_id = f'point_{point} [{dataset_id}]'
-                entities.append(point_entity(entity_id, nodes[node_id][:2]))
-                frames[entity_id] = read_node_file(path)
+                add_point(f'point_{point} [{dataset_id}]', node_id, path)
+            self._check_any_point_read(dataset, frames, warnings)
             time_column = NODE_TIME_COLUMN
             columns = [c for c in next(iter(frames.values())).columns if c != time_column]
             layer_by_base = {split_unit_suffix(column)[0]: column for column in columns}
@@ -1163,7 +1183,12 @@ class TribsSpatialManager(ResourceSpatialManager):
         write_geometry_czml(os.path.join(czml_path, f'{dataset_id}.czml'), dataset.name, entities)
         if not isinstance(start_date, datetime.datetime):
             log.warning(f'Could not parse STARTDATE ({start_date!r}) for dataset {dataset.id}: no time axis.')
-        return write_value_layer(czml_path, frames, time_column, variables, start_date)
+        return write_value_layer(czml_path, frames, time_column, variables, start_date), warnings
+
+    @staticmethod
+    def _check_any_point_read(dataset, frames, warnings):
+        if not frames:
+            raise ValueError(f'None of the files of dataset {dataset.id} could be read: ' + ' '.join(warnings))
 
     # Basin output is drawn on the mesh surface (see ``_write_basin_surface``)
     SURFACE_DATASET_TYPES = (DatasetTypes.TRIBS_OUT_MRF,)
@@ -1208,7 +1233,7 @@ class TribsSpatialManager(ResourceSpatialManager):
         # How each layer of node, outlet and basin output is presented and where its values are: see
         # ``_write_value_layer``. Station (SDF) data has none: its layers are per-station CZML files.
         variable_kind = kind_for_dataset_type(dataset.dataset_type)
-        variables_meta = []
+        variables_meta, warnings = [], []
         surface = None
 
         # Get Point File Dataset
@@ -1229,7 +1254,7 @@ class TribsSpatialManager(ResourceSpatialManager):
             os.makedirs(czml_path, exist_ok=True)
 
             if dataset.dataset_type in self.VALUE_LAYER_DATASET_TYPES:
-                variables_meta = self._write_value_layer(
+                variables_meta, warnings = self._write_value_layer(
                     dataset, files, node_file, srid, czml_path, start_date, variable_kind,
                     run_hours=time_variables.RUNTIME,
                 )
@@ -1337,6 +1362,8 @@ class TribsSpatialManager(ResourceSpatialManager):
         }
         if surface is not None:
             meta['surface'] = surface
+        if warnings:
+            meta['warnings'] = warnings
 
         return meta
 
