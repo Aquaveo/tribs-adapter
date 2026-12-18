@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 
 from tribs_adapter.common.dataset_types import DatasetTypes
-from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 
 
 def _touch(path):
@@ -841,3 +841,81 @@ def test_create_layers_for_gdf_file_dataset_refuses_a_grid_file_with_none_of_its
 
     with pytest.raises(ValueError, match='None of the rasters landuse.gdf names'):
         tsm._create_layers_for_gdf_file_dataset(dataset, 26913)
+
+
+# --- raster datasets: data files among GDAL's sidecars ----------------------------------------------------------------
+# GDAL writes <raster>.aux.xml beside a raster it computes statistics for, which visualizing one does, so a raster
+# dataset that has been visualized once has a sidecar in its file collection. Regenerating its visualization must
+# still hand GeoServer the raster.
+
+
+def test_raster_data_files_leaves_out_metadata_and_sidecars():
+    names = ['__meta__.json', 'bedrock_m.brd.aux.xml', 'bedrock_m.brd', 'bedrock_m.prj', 'b.tif.ovr', 'B.ASC.AUX.XML']
+    assert raster_data_files(names) == ['bedrock_m.brd']
+
+
+def _raster_dataset(path, dataset_type, names, monkeypatch):
+    """A dataset whose file collection lists ``names`` in this order (os.listdir's order varies)."""
+    for name in names:
+        (path / name).write_text('')
+    real_listdir = os.listdir
+    monkeypatch.setattr(os, 'listdir', lambda p: list(names) if str(p) == str(path) else real_listdir(p))
+    dataset = mock.MagicMock()
+    dataset.id = 'ds-1'
+    dataset.dataset_type = dataset_type
+    dataset.srid = 26913
+    dataset.file_collection_client.path = str(path)
+    return dataset
+
+
+@pytest.fixture
+def raster_tsm(tsm, monkeypatch):
+    """tsm with the GeoServer layer creators replaced by spies and the WMS extent and statistics stubbed."""
+    for name in (
+        'create_raster_ascii_layer', 'create_raster_timeseries_ascii_layer', 'create_raster_timeseries_geotiff_layer'
+    ):
+        monkeypatch.setattr(tsm, name, mock.MagicMock())
+    monkeypatch.setattr(tsm, 'get_extent_for_dataset', mock.MagicMock(return_value=[0, 0, 1, 1]))
+    monkeypatch.setattr(
+        TribsSpatialManager, 'get_data_for_files', mock.MagicMock(return_value=([0, 0, 1, 1], [0, 1, -9999]))
+    )
+    return tsm
+
+
+def test_ascii_raster_layer_is_made_from_the_grid_not_its_gdal_sidecar(raster_tsm, tmp_path, monkeypatch):
+    # Listed last, the sidecar is what the layer used to be made from (GeoServer: "Could not find appropriate arcgrid
+    # file in archive")
+    names = ['__meta__.json', 'bedrock_m.brd', 'bedrock_m.brd.aux.xml']
+    dataset = _raster_dataset(tmp_path, DatasetTypes.RASTER_CONT_ASCII, names, monkeypatch)
+
+    raster_tsm.create_layer_for_dataset(dataset, 26913, mock.MagicMock())
+
+    assert raster_tsm.create_raster_ascii_layer.call_args.args[2] == str(tmp_path / 'bedrock_m.brd')
+
+
+def test_ascii_raster_layer_refuses_a_collection_without_exactly_one_grid(raster_tsm, tmp_path, monkeypatch):
+    dataset = _raster_dataset(
+        tmp_path, DatasetTypes.RASTER_CONT_ASCII, ['a.asc', 'b.asc', 'a.asc.aux.xml'], monkeypatch
+    )
+
+    with pytest.raises(
+        ValueError, match='Expected one ASCII grid file in the dataset file collection, found 2: a.asc, b.asc.'
+    ):
+        raster_tsm.create_layer_for_dataset(dataset, 26913, mock.MagicMock())
+
+    raster_tsm.create_raster_ascii_layer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    'dataset_type, creator, names', [
+        (DatasetTypes.RASTER_CONT_ASCII_TIMESERIES, 'create_raster_timeseries_ascii_layer', ['p1.asc', 'p2.asc']),
+        (DatasetTypes.RASTER_CONT_GEOTIFF_TIMESERIES, 'create_raster_timeseries_geotiff_layer', ['p1.tif', 'p2.tif']),
+    ]
+)
+def test_raster_timeseries_layer_gets_only_the_rasters(raster_tsm, tmp_path, monkeypatch, dataset_type, creator, names):
+    sidecars = [f'{name}.aux.xml' for name in names]
+    dataset = _raster_dataset(tmp_path, dataset_type, ['__meta__.json', *names, *sidecars], monkeypatch)
+
+    raster_tsm.create_layer_for_dataset(dataset, 26913, mock.MagicMock())
+
+    assert getattr(raster_tsm, creator).call_args.args[2] == [str(tmp_path / name) for name in names]
