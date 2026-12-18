@@ -41,6 +41,15 @@ from tribs_adapter.io.tribs_mesh import tRIBSMeshViz, parse_output_file_name
 
 log = logging.getLogger(__name__)
 
+# Files beside a raster in a dataset's file collection that are not raster data: the collection's own metadata, a
+# projection file, and what GDAL writes next to a raster it has read (statistics in .aux.xml, overviews in .ovr).
+NON_RASTER_SUFFIXES = ('.json', '.prj', '.aux.xml', '.ovr')
+
+
+def raster_data_files(names):
+    """The names among ``names`` that are raster data, not metadata or sidecar files (see NON_RASTER_SUFFIXES)."""
+    return sorted(name for name in names if not name.lower().endswith(NON_RASTER_SUFFIXES))
+
 
 class TribsSpatialManager(ResourceSpatialManager):
     """
@@ -267,11 +276,13 @@ class TribsSpatialManager(ResourceSpatialManager):
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_ASCII \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_ASCII:
-            for _f in files:
-                if _f.endswith('.json'):
-                    continue
-                f = os.path.join(fc.path, _f)
-            self.create_raster_ascii_layer(dataset, srid, f, s, reload_config=False)
+            grids = raster_data_files(files)
+            if len(grids) != 1:
+                raise ValueError(
+                    f'Expected one ASCII grid file in the dataset file collection, found {len(grids)}: '
+                    f'{", ".join(grids) or "none"}.'
+                )
+            self.create_raster_ascii_layer(dataset, srid, os.path.join(fc.path, grids[0]), s, reload_config=False)
         elif dataset.dataset_type in [
             DatasetTypes.RASTER_CONT_GEOTIFF, DatasetTypes.RASTER_DISC_GEOTIFF, DatasetTypes.RASTER_RGB_GEOTIFF
         ]:
@@ -289,12 +300,12 @@ class TribsSpatialManager(ResourceSpatialManager):
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_ASCII_TIMESERIES \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_ASCII_TIMESERIES:
-            fs = [os.path.join(fc.path, f) for f in files if not f.endswith('.json')]
+            fs = [os.path.join(fc.path, f) for f in raster_data_files(files)]
             self.create_raster_timeseries_ascii_layer(dataset, srid, fs, s, reload_config=False)
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_GEOTIFF_TIMESERIES \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_GEOTIFF_TIMESERIES:
-            fs = [os.path.join(fc.path, f) for f in files if not f.endswith('.json')]
+            fs = [os.path.join(fc.path, f) for f in raster_data_files(files)]
             self.create_raster_timeseries_geotiff_layer(dataset, srid, fs, s, reload_config=False)
 
         elif dataset.dataset_type == DatasetTypes.TRIBS_TIN:
