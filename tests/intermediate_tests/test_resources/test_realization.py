@@ -15,6 +15,9 @@ from .realization_data import (
 )
 from .serialization_data import serialized_project, replace_random_vals, replace_random_vals_str
 
+# These tests are about scenarios as stored before the tRIBS 6 upgrade (tRIBS 5.x models)
+pytestmark = pytest.mark.usefixtures('tribs_5_uploads')
+
 # Test cases
 salas_in = ('salas/salas.in', expected_file_fields_salas, expected_datasets_salas, 5)
 examplebasin_in = ('examplebasin/examplebasin.in', expected_file_fields_examplebasin, expected_datasets_examplebasin, 1)

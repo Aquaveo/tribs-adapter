@@ -45,7 +45,7 @@ def scenario_default_input_file(scenario_with_project):
 
 
 @pytest.fixture(scope="function")
-def scenario_with_input(project_with_fdb):
+def scenario_with_input(project_with_fdb, tribs_5_uploads):
     def _scenario_with_input(input_file_path):
         session = object_session(project_with_fdb)
         scenario = Scenario.new(
@@ -94,7 +94,7 @@ def project(db_session, minimal_project):
 
 
 @pytest.fixture(scope="function")
-def complete_project(project_with_fdb, files_dir):
+def complete_project(project_with_fdb, files_dir, tribs_5_uploads):
     project = project_with_fdb
     session = object_session(project)
     model_root = files_dir / 'models' / 'salas'

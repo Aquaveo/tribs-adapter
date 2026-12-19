@@ -113,3 +113,18 @@ def test_parse_in_file_keeps_a_value_that_starts_with_a_drive_letter(tmp_path):
     in_file.write_text('POINTFILENAME:  points file\nC:\\models\\mesh.points\n')
 
     assert parse_in_file(in_file) == {'POINTFILENAME': 'C:\\models\\mesh.points'}
+
+
+@pytest.mark.parametrize('next_card_line', ['TIMESTEP:', 'TIMESTEP:  minutes', 'TIMESTEP:minutes'])
+def test_parse_in_file_knows_the_next_card_with_or_without_a_space_after_the_colon(next_card_line, tmp_path):
+    in_file = tmp_path / 'model.in'
+    in_file.write_text(f'RUNTIME:  hours\n{next_card_line}\n3.75\n')
+
+    assert parse_in_file(in_file) == {'TIMESTEP': '3.75'}
+
+
+def test_parse_in_file_keeps_a_value_that_starts_with_a_drive_letter_and_a_forward_slash(tmp_path):
+    in_file = tmp_path / 'model.in'
+    in_file.write_text('POINTFILENAME:  points file\nC:/models/mesh.points\n')
+
+    assert parse_in_file(in_file) == {'POINTFILENAME': 'C:/models/mesh.points'}
