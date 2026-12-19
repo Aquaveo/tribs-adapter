@@ -1,3 +1,4 @@
+"""Option values of the tRIBS 6 input file (*.in). The 5.x values are in tribs_adapter.io.legacy.options."""
 from enum import IntEnum
 
 
@@ -5,35 +6,25 @@ class OptMeshInput(IntEnum):
     """Options for OPTMESHINPUT"""
     tMesh = 1
     points = 2
-    arcGridRandom = 3
-    arcGridHex = 4
-    pointsNet = 5
-    pointsLinPnt = 6
-    scratch = 7
-    pointTriangulator = 8
-    largeDomain = 9
 
 
 class OptRainSource(IntEnum):
     """Options for RAINSOURCE"""
-    stageIIIRadar = 1
-    wsiRadar = 2
-    rainGauges = 3
+    grids = 1
+    rainGauges = 2
 
 
 class OptRainDistribution(IntEnum):
     """Options for RAINDISTRIBUTION"""
-    spatiallyDistRadar = 0
-    meanArealPrecipRadar = 1
+    spatiallyDistributed = 0
+    meanArealPrecip = 1
 
 
 class OptEvapTrans(IntEnum):
     """Options for OPTEVAPOTRANS"""
     inactive = 0
     penmanMonteith = 1
-    deardorff = 2
-    priestlyTaylor = 3
-    panEvaporation = 4
+    panEvaporation = 2
 
 
 class OptSnow(IntEnum):
@@ -60,14 +51,14 @@ class OptRadShelt(IntEnum):
 class OptIntercept(IntEnum):
     """Options for OPTINTERCEPT"""
     inactive = 0
-    canopyStorage = 1
-    canopyWaterBalance = 2
+    canopyWaterBalance = 1
 
 
 class OptLanduse(IntEnum):
     """Options for OPTLANDUSE"""
     static = 0
     dynamic = 1
+    staticGrids = 2
 
 
 class OptLuInterp(IntEnum):
@@ -88,14 +79,6 @@ class OptMetData(IntEnum):
     inactive = 0
     stations = 1
     hydroMetGrid = 2
-
-
-class OptConvertData(IntEnum):
-    """Options for CONVERTDATA"""
-    inactive = 0
-    hydroMet = 1
-    rainGauge = 2
-    dmip = 3
 
 
 class OptBedrock(IntEnum):
@@ -134,17 +117,6 @@ class OptSoilType(IntEnum):
     gridded = 1
 
 
-class OptStochasticMode(IntEnum):
-    """Options for STOCHASTICMODE"""
-    inactive = 0
-    mean = 1
-    random = 2
-    sinusoidal = 3
-    meanSine = 4
-    randomSine = 5
-    weatherGenerator = 6
-
-
 class OptReservoir(IntEnum):
     """Options for OPTRESERVOIR"""
     inactive = 0
@@ -152,19 +124,10 @@ class OptReservoir(IntEnum):
 
 
 class OptPercolation(IntEnum):
-    """Options for OPTPERCOLATION"""
+    """Options for OPTPERCOLATION. tRIBS 6 lists a Green-Ampt method (3) as in development and exits on it."""
     inactive = 0
     constantLoss = 1
     constantLossTransient = 2
-    greenAmpt = 3
-
-
-class OptForecastMode(IntEnum):
-    """Options for FORECASTMODE"""
-    inactive = 0
-    qpf = 1
-    persistence = 2
-    climatological = 3
 
 
 class OptRestartMode(IntEnum):
@@ -179,34 +142,17 @@ class OptParallelMode(IntEnum):
     """Options for PARALLELMODE"""
     serial = 0
     parallel = 1
+    partitionOnly = 2
 
 
 class OptGraph(IntEnum):
-    """Options for GRAPHOPTION"""
-    default = 0
-    reach = 1
-    outlet = 2
-
-
-class OptViz(IntEnum):
-    """Options for OPTVIZ"""
-    inactive = 0
-    binary = 1
+    """Options for GRAPHOPTION: how tRIBS partitions the reaches when no GRAPHFILE exists."""
+    surfaceFlow = 0
+    surfaceSubsurfaceFlow = 1
+    surfaceSubsurfaceFlowHeadwaters = 2
 
 
 class OptSpatial(IntEnum):
     """Options for OPTSPATIAL"""
     spatialoutputOff = 0
     spatialoutputOn = 1
-
-
-class OptInterhydro(IntEnum):
-    """Options for OPTINTERHYDRO"""
-    intermediatehydrographsOff = 0
-    intermediatehydrographsOn = 1
-
-
-class OptHeader(IntEnum):
-    """Options for OPTHEADER"""
-    outputheadersOff = 0
-    outputheadersOn = 1

@@ -10,7 +10,7 @@ from tethysext.atcore.models.app_users import Resource
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET, OUTPUT_MESH_DATASET_NAME, VORONOI_OUTPUT_EXTENSIONS
-from tribs_adapter.io.input_file import FileDatabasePath
+from tribs_adapter.io.legacy.input_file import FileDatabasePath
 from tribs_adapter.io.tribs_output import merge_parallel_output, write_output_mesh
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, LinkMixin, SridAttrMixin

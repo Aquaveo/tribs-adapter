@@ -5,6 +5,7 @@ from pathlib import Path
 
 IN_CARD_PATTERN = "^(?![#]+)(?P<card>[A-Z0-9]+):?.*$"
 IN_CARD_PROG = re.compile(IN_CARD_PATTERN)
+IN_NEXT_CARD_PROG = re.compile(r'^[A-Z][A-Z0-9]*:(\s|$)')
 
 
 def datetime_from_str(s: str) -> datetime | str:
@@ -34,8 +35,9 @@ def parse_in_file(path: Path | str) -> dict[str, str]:
         if not m:
             continue
         card = m.group('card')
-        value = lines[i + 1].strip()
-        if value:
+        value = lines[i + 1].strip() if i + 1 < len(lines) else ''
+        # A card with no value line is followed directly by the next card or by a comment
+        if value and not IN_NEXT_CARD_PROG.match(value) and not value.startswith('#'):
             d.update({card: value})
 
     return d

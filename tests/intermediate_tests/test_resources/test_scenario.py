@@ -13,7 +13,7 @@ from sqlalchemy.orm import object_session
 from tribs_adapter.app_users import TribsOrganization
 from tribs_adapter.resources import Scenario, Dataset, Project, Realization
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
-from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection
+from tribs_adapter.io.legacy.input_file import FileDatabasePath, FileDatabasePathCollection
 from .scenario_data import (
     expected_datasets_salas, expected_file_fields_salas, expected_datasets_examplebasin,
     expected_file_fields_examplebasin, expected_datasets_salas_issues, expected_file_fields_salas_issues
