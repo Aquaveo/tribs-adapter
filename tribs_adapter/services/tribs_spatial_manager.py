@@ -41,14 +41,20 @@ from tribs_adapter.io.tribs_mesh import tRIBSMeshViz, parse_output_file_name
 
 log = logging.getLogger(__name__)
 
-# Files beside a raster in a dataset's file collection that are not raster data: the collection's own metadata, a
-# projection file, and what GDAL writes next to a raster it has read (statistics in .aux.xml, overviews in .ovr).
-NON_RASTER_SUFFIXES = ('.json', '.prj', '.aux.xml', '.ovr')
+# Files beside a raster in a dataset's file collection that are never raster data: the collection's own metadata, a
+# projection file, XML metadata (GDAL's statistics in .aux.xml, ArcGIS's .xml), GDAL's overviews (.ovr) and world
+# files (.tfw, .tifw).
+NON_RASTER_SUFFIXES = ('.json', '.prj', '.xml', '.ovr', '.tfw', '.tifw')
+
+
+def is_raster_data_file(name):
+    """Whether the file ``name`` (a name or a path) may be raster data: not metadata or a sidecar file."""
+    return not name.lower().endswith(NON_RASTER_SUFFIXES)
 
 
 def raster_data_files(names):
     """The names among ``names`` that are raster data, not metadata or sidecar files (see NON_RASTER_SUFFIXES)."""
-    return sorted(name for name in names if not name.lower().endswith(NON_RASTER_SUFFIXES))
+    return sorted(name for name in names if is_raster_data_file(name))
 
 
 class TribsSpatialManager(ResourceSpatialManager):
@@ -418,9 +424,8 @@ class TribsSpatialManager(ResourceSpatialManager):
                 'legend': [self.get_wms_layer_legend_url(layer)],
             }
             if dataset.dataset_type not in NoEnvStrDatasetTypes:
-                _, [min_val, max_val,
-                    nodata_val] = TribsSpatialManager.get_data_for_files([os.path.join(fc.path, f) for f in files],
-                                                                         dataset.srid)
+                raster_paths = [os.path.join(fc.path, f) for f in raster_data_files(files)]
+                _, [min_val, max_val, nodata_val] = TribsSpatialManager.get_data_for_files(raster_paths, dataset.srid)
                 value_precision = max(
                     TribsSpatialManager.decimal_places(min_val), TribsSpatialManager.decimal_places(max_val), 0
                 )
@@ -1522,7 +1527,7 @@ class TribsSpatialManager(ResourceSpatialManager):
         data_min, data_max = None, None
         transformer = Transformer.from_crs(f"EPSG:{srid}", 'EPSG:4326', always_xy=True)
         for file in files:
-            if file.endswith('.json') or file.endswith('.xml') or file.endswith('.tifw'):
+            if not is_raster_data_file(file):
                 continue
 
             try:

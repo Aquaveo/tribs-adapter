@@ -5,6 +5,7 @@ import shutil
 from unittest import mock
 
 import pytest
+import rasterio
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
@@ -850,8 +851,33 @@ def test_create_layers_for_gdf_file_dataset_refuses_a_grid_file_with_none_of_its
 
 
 def test_raster_data_files_leaves_out_metadata_and_sidecars():
-    names = ['__meta__.json', 'bedrock_m.brd.aux.xml', 'bedrock_m.brd', 'bedrock_m.prj', 'b.tif.ovr', 'B.ASC.AUX.XML']
+    names = [
+        '__meta__.json', 'bedrock_m.brd.aux.xml', 'bedrock_m.brd', 'bedrock_m.prj', 'b.tif.ovr', 'B.ASC.AUX.XML',
+        'bedrock_m.brd.xml', 'b.tfw', 'b.tifw'
+    ]
     assert raster_data_files(names) == ['bedrock_m.brd']
+
+
+def test_get_data_for_files_opens_only_the_rasters(monkeypatch):
+    # A GDAL overview (.ovr) is a TIFF rasterio can open: its statistics must not widen the raster's value range
+    opened = []
+
+    def fake_open(path):
+        opened.append(path)
+        raster = mock.MagicMock(nodata=-9999, indexes=[1])
+        raster.bounds = mock.MagicMock(left=0, bottom=0, right=1, top=1)
+        raster.statistics.return_value = mock.MagicMock(min=2, max=5)
+        context = mock.MagicMock()
+        context.__enter__.return_value = raster
+        return context
+
+    monkeypatch.setattr(rasterio, 'open', fake_open)
+    files = ['/d/b.tif', '/d/b.tif.ovr', '/d/b.tif.aux.xml', '/d/b.tfw', '/d/b.prj', '/d/__meta__.json']
+
+    _, stats = TribsSpatialManager.get_data_for_files(files, 26913)
+
+    assert opened == ['/d/b.tif']
+    assert stats == [2, 5, -9999]
 
 
 def _raster_dataset(path, dataset_type, names, monkeypatch):
@@ -891,6 +917,16 @@ def test_ascii_raster_layer_is_made_from_the_grid_not_its_gdal_sidecar(raster_ts
     raster_tsm.create_layer_for_dataset(dataset, 26913, mock.MagicMock())
 
     assert raster_tsm.create_raster_ascii_layer.call_args.args[2] == str(tmp_path / 'bedrock_m.brd')
+
+
+def test_ascii_raster_layer_colours_come_from_the_grid_alone(raster_tsm, tmp_path, monkeypatch):
+    # An ArcGIS metadata file (.xml) beside the grid is neither a second grid nor a source of statistics
+    names = ['__meta__.json', 'bedrock_m.brd', 'bedrock_m.brd.aux.xml', 'bedrock_m.brd.xml', 'bedrock_m.prj']
+    dataset = _raster_dataset(tmp_path, DatasetTypes.RASTER_CONT_ASCII, names, monkeypatch)
+
+    raster_tsm.create_layer_for_dataset(dataset, 26913, mock.MagicMock())
+
+    TribsSpatialManager.get_data_for_files.assert_called_once_with([str(tmp_path / 'bedrock_m.brd')], 26913)
 
 
 def test_ascii_raster_layer_refuses_a_collection_without_exactly_one_grid(raster_tsm, tmp_path, monkeypatch):
