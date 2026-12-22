@@ -41,6 +41,21 @@ from tribs_adapter.io.tribs_mesh import tRIBSMeshViz, parse_output_file_name
 
 log = logging.getLogger(__name__)
 
+# Files beside a raster in a dataset's file collection that are never raster data: the collection's own metadata, a
+# projection file, XML metadata (GDAL's statistics in .aux.xml, ArcGIS's .xml), GDAL's overviews (.ovr) and world
+# files (.tfw, .tifw).
+NON_RASTER_SUFFIXES = ('.json', '.prj', '.xml', '.ovr', '.tfw', '.tifw')
+
+
+def is_raster_data_file(name):
+    """Whether the file ``name`` (a name or a path) may be raster data: not metadata or a sidecar file."""
+    return not name.lower().endswith(NON_RASTER_SUFFIXES)
+
+
+def raster_data_files(names):
+    """The names among ``names`` that are raster data, not metadata or sidecar files (see NON_RASTER_SUFFIXES)."""
+    return sorted(name for name in names if is_raster_data_file(name))
+
 
 class TribsSpatialManager(ResourceSpatialManager):
     """
@@ -267,11 +282,13 @@ class TribsSpatialManager(ResourceSpatialManager):
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_ASCII \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_ASCII:
-            for _f in files:
-                if _f.endswith('.json'):
-                    continue
-                f = os.path.join(fc.path, _f)
-            self.create_raster_ascii_layer(dataset, srid, f, s, reload_config=False)
+            grids = raster_data_files(files)
+            if len(grids) != 1:
+                raise ValueError(
+                    f'Expected one ASCII grid file in the dataset file collection, found {len(grids)}: '
+                    f'{", ".join(grids) or "none"}.'
+                )
+            self.create_raster_ascii_layer(dataset, srid, os.path.join(fc.path, grids[0]), s, reload_config=False)
         elif dataset.dataset_type in [
             DatasetTypes.RASTER_CONT_GEOTIFF, DatasetTypes.RASTER_DISC_GEOTIFF, DatasetTypes.RASTER_RGB_GEOTIFF
         ]:
@@ -289,12 +306,12 @@ class TribsSpatialManager(ResourceSpatialManager):
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_ASCII_TIMESERIES \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_ASCII_TIMESERIES:
-            fs = [os.path.join(fc.path, f) for f in files if not f.endswith('.json')]
+            fs = [os.path.join(fc.path, f) for f in raster_data_files(files)]
             self.create_raster_timeseries_ascii_layer(dataset, srid, fs, s, reload_config=False)
 
         elif dataset.dataset_type == DatasetTypes.RASTER_CONT_GEOTIFF_TIMESERIES \
                 or dataset.dataset_type == DatasetTypes.RASTER_DISC_GEOTIFF_TIMESERIES:
-            fs = [os.path.join(fc.path, f) for f in files if not f.endswith('.json')]
+            fs = [os.path.join(fc.path, f) for f in raster_data_files(files)]
             self.create_raster_timeseries_geotiff_layer(dataset, srid, fs, s, reload_config=False)
 
         elif dataset.dataset_type == DatasetTypes.TRIBS_TIN:
@@ -407,9 +424,8 @@ class TribsSpatialManager(ResourceSpatialManager):
                 'legend': [self.get_wms_layer_legend_url(layer)],
             }
             if dataset.dataset_type not in NoEnvStrDatasetTypes:
-                _, [min_val, max_val,
-                    nodata_val] = TribsSpatialManager.get_data_for_files([os.path.join(fc.path, f) for f in files],
-                                                                         dataset.srid)
+                raster_paths = [os.path.join(fc.path, f) for f in raster_data_files(files)]
+                _, [min_val, max_val, nodata_val] = TribsSpatialManager.get_data_for_files(raster_paths, dataset.srid)
                 value_precision = max(
                     TribsSpatialManager.decimal_places(min_val), TribsSpatialManager.decimal_places(max_val), 0
                 )
@@ -1511,7 +1527,7 @@ class TribsSpatialManager(ResourceSpatialManager):
         data_min, data_max = None, None
         transformer = Transformer.from_crs(f"EPSG:{srid}", 'EPSG:4326', always_xy=True)
         for file in files:
-            if file.endswith('.json') or file.endswith('.xml') or file.endswith('.tifw'):
+            if not is_raster_data_file(file):
                 continue
 
             try:
