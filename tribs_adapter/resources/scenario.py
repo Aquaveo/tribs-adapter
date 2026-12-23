@@ -13,7 +13,7 @@ from tribs_adapter.io.description_files import GDF, SDF, has_timestamp, is_tribs
 from tribs_adapter.io.file_paths import FileDatabasePath
 from tribs_adapter.io.input_file import InputFileError, tRIBSInput
 from tribs_adapter.io.options import OptLanduse
-from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
 log = logging.getLogger(__name__)
@@ -398,7 +398,7 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                     path = str(Path('Input') / Path(file).name)
         elif card == "RAINFILE":
             # The base name of the hourly grids is what comes before their time (p0531200418.txt: p)
-            path = str(Path('Rain') / re.sub(r'\d{8,}$', '', Path(files[0]).stem))
+            path = str(Path('Rain') / re.sub(r'\d{8,}$', '', Path(raster_data_files(files)[0]).stem))
         elif card == "HYDROMETGRID":
             for file in files:
                 if Path(file).suffix == '.gdf':

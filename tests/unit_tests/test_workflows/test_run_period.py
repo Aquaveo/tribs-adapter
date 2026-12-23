@@ -178,3 +178,9 @@ def test_read_mdf_period_reads_a_tribs_6_file(tmp_path):
     path.write_text('Year,Month,Day,Hour,Rain_mm/hr\n2020,1,1,0,0.0\n2020,1,1,1,0.0\n2020,2,3,4,0.0\n')
 
     assert read_mdf_period(path) == (datetime(2020, 1, 1, 0), datetime(2020, 2, 3, 4))
+
+
+def test_station_cards_leave_out_the_weather_without_evapotranspiration():
+    input_file = tRIBSInput().set_value('METDATAOPTION', 1).set_value('OPTEVAPOTRANS', 0)
+
+    assert station_cards(input_file) == ['GAUGESTATIONS']

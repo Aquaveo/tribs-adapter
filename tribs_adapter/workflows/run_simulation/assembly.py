@@ -8,11 +8,12 @@ import numpy as np
 
 from tribs_adapter.common.czml_converters import reproject
 from tribs_adapter.io.description_files import (
-    GDF, SDF, InputFileError, is_tribs_6_file, missing_data_files, read_stations
+    GDF, NO_DATA, SDF, InputFileError, grid_files, is_tribs_6_file, missing_data_files, read_rows, read_stations
 )
 from tribs_adapter.io.file_paths import FileDatabasePath, FileDatabasePathCollection
 from tribs_adapter.io.options import (
-    OptBedrock, OptEvapTrans, OptLanduse, OptMeshInput, OptMetData, OptParallelMode, OptRainSource, OptSoilType
+    OptBedrock, OptEvapTrans, OptGFlux, OptLanduse, OptMeshInput, OptMetData, OptParallelMode, OptRadShelt,
+    OptRainSource, OptReservoir, OptRestartMode, OptSoilType
 )
 from tribs_adapter.workflows.run_simulation.run_period import (
     DATE_FORMAT, resolve_run_period, station_cards, station_data_period
@@ -21,19 +22,23 @@ from tribs_adapter.workflows.utilities import get_gmt_offset, safe_str
 
 RUN_INPUT_FILE = 'tRIBS.in'  # the run job starts tRIBS with this input file
 OUTPUT_DIR = os.path.join('Output', 'voronoi')
-# (option card, its value) -> the cards tRIBS reads with it
-REQUIRED_CARDS = {
-    ('OPTMESHINPUT', OptMeshInput.tMesh): ['INPUTDATAFILE'],
-    ('OPTMESHINPUT', OptMeshInput.points): ['POINTFILENAME'],
-    ('RAINSOURCE', OptRainSource.grids): ['RAINFILE', 'RAINEXTENSION'],
-    ('RAINSOURCE', OptRainSource.rainGauges): ['GAUGESTATIONS'],
-    ('METDATAOPTION', OptMetData.stations): ['HYDROMETSTATIONS'],
-    ('METDATAOPTION', OptMetData.hydroMetGrid): ['HYDROMETGRID'],
-    ('OPTBEDROCK', OptBedrock.gridded): ['BEDROCKFILE'],
-    ('OPTLANDUSE', OptLanduse.dynamic): ['LUGRID'],
-    ('OPTLANDUSE', OptLanduse.staticGrids): ['LUGRID'],
-    ('OPTSOILTYPE', OptSoilType.gridded): ['SCGRID'],
-}
+# The files tRIBS opens in every run
+ALWAYS_REQUIRED_CARDS = ['SOILTABLENAME', 'SOILMAPNAME', 'LANDTABLENAME', 'LANDMAPNAME', 'GWATERFILE']
+# (option card, its values) -> the cards tRIBS reads with them
+REQUIRED_CARDS = [
+    ('OPTMESHINPUT', [OptMeshInput.tMesh], ['INPUTDATAFILE']),
+    ('OPTMESHINPUT', [OptMeshInput.points], ['POINTFILENAME']),
+    ('RAINSOURCE', [OptRainSource.grids], ['RAINFILE', 'RAINEXTENSION']),
+    ('RAINSOURCE', [OptRainSource.rainGauges], ['GAUGESTATIONS']),
+    ('METDATAOPTION', [OptMetData.stations], ['HYDROMETSTATIONS']),
+    ('METDATAOPTION', [OptMetData.hydroMetGrid], ['HYDROMETGRID']),
+    ('OPTBEDROCK', [OptBedrock.gridded], ['BEDROCKFILE']),
+    ('OPTLANDUSE', [OptLanduse.dynamic, OptLanduse.staticGrids], ['LUGRID']),
+    ('OPTSOILTYPE', [OptSoilType.gridded], ['SCGRID']),
+    ('OPTRADSHELT', [OptRadShelt.remoteDiffuse, OptRadShelt.remoteEntire, OptRadShelt.noSheltering], ['DEMFILE']),
+    ('OPTRESERVOIR', [OptReservoir.active], ['RESPOLYGONID', 'RESDATA']),
+    ('RESTARTMODE', [OptRestartMode.writeOnly, OptRestartMode.readAndWrite], ['RESTARTINTRVL']),
+]
 
 
 def assemble_model(session, scenario, directory):
@@ -58,12 +63,13 @@ def assemble_model(session, scenario, directory):
     directory = Path(directory)
     original_input_file = scenario.input_file
     try:
+        check_options(scenario)
         check_required_cards(scenario)
         update_run_period(session, scenario)
         update_location(session, scenario)
         update_run_cards(scenario)
         write_model(scenario, directory)
-        check_description_files(scenario.input_file, directory)
+        check_model_files(scenario.input_file, directory)
     except Exception:
         scenario.input_file = original_input_file
         raise
@@ -76,11 +82,26 @@ def _is_set(value):
 
 
 def read_cards(input_file):
-    """The cards tRIBS reads with the options of the input file, each with the option that asks for it."""
-    return [
-        (card, f'{option} = {int(value)}') for (option, value), cards in REQUIRED_CARDS.items()
-        if getattr(input_file.run_options, option) == value for card in cards
-    ]
+    """The cards tRIBS reads with the options of the input file, each with what needs it."""
+    cards = [(card, 'every run') for card in ALWAYS_REQUIRED_CARDS]
+    for option, values, option_cards in REQUIRED_CARDS:
+        value = input_file.get_value(option)
+        if value in values:
+            cards.extend((card, f'{option} = {int(value)}') for card in option_cards)
+    return cards
+
+
+def check_options(scenario):
+    """Raise a ValueError when the scenario has options tRIBS does not run together."""
+    options = scenario.input_file.run_options
+    if options.OPTEVAPOTRANS == OptEvapTrans.inactive:
+        return
+    for option, value in (('METDATAOPTION', OptMetData.inactive), ('GFLUXOPTION', OptGFlux.inactive)):
+        if getattr(options, option) == value:
+            raise ValueError(
+                f'Scenario "{scenario.name}" cannot be run. {option} cannot be 0 with OPTEVAPOTRANS = '
+                f'{int(options.OPTEVAPOTRANS)}.'
+            )
 
 
 def check_required_cards(scenario):
@@ -148,14 +169,17 @@ def mesh_center(session, scenario):
     files = [f for f in client.files if f.endswith(extension)] if client else []
     if not files:
         raise ValueError(f'The {card} dataset of scenario "{scenario.name}" has no {extension} file.')
-    srid = scenario.srid or dataset.srid
+    srid = dataset.srid or scenario.srid  # the coordinates are the dataset's
     if not srid:
         raise ValueError(
             f'Scenario "{scenario.name}" has no SRID, so UTCOFFSET, CENTROIDLAT and CENTROIDLONG cannot be found from '
             'its mesh. Set them in Model Control.'
         )
-    xy = np.loadtxt(os.path.join(client.path, files[0]), skiprows=header_lines, usecols=(0, 1), ndmin=2)
-    x, y = (xy.min(axis=0) + xy.max(axis=0)) / 2
+    try:
+        xy = np.loadtxt(os.path.join(client.path, files[0]), skiprows=header_lines, usecols=(0, 1), ndmin=2)
+        x, y = (xy.min(axis=0) + xy.max(axis=0)) / 2
+    except ValueError as e:
+        raise InputFileError(f'Could not read the nodes of "{files[0]}", the {card} file: {e}') from e
     longitude, latitude, _ = reproject(np.array([[x, y, 0.0]]), int(srid))[0]
     return float(longitude), float(latitude)
 
@@ -181,21 +205,49 @@ def write_model(scenario, directory):
     run_input_file.to_input_file(directory / RUN_INPUT_FILE)
 
 
-def check_description_files(input_file, directory):
-    """Raise an InputFileError when a station or grid description file the run reads is not a tRIBS 6 file, or names
-    data files that are not there or not tRIBS 6 files."""
+def check_model_files(input_file, directory):
+    """Raise an InputFileError when a file the run reads is not in the directory, or a station or grid description
+    file is not one tRIBS 6 can read, with the data files it names."""
     for card, _ in read_cards(input_file):
-        path = directory / getattr(input_file.get_value(card), 'path', '')
-        if path.suffix not in (SDF, GDF):
+        value = input_file.get_value(card)
+        if not isinstance(value, FileDatabasePath):
             continue
-        if not path.is_file():
-            raise InputFileError(f'The {card} file "{path.name}" is not in the files of the scenario.')
-        missing = missing_data_files(path, directory)
-        if missing:
-            raise InputFileError(f'The {card} file "{path.name}" names files that are missing: {", ".join(missing)}.')
-        if path.suffix == SDF:
-            old = [s.data_file for s in read_stations(path) if not is_tribs_6_file(directory / s.data_file)]
-            if old:
-                raise InputFileError(
-                    f'The {card} data is in the tRIBS 5 format and must be converted: {", ".join(old)}.'
-                )
+        path = directory / value.path
+        if card == 'RAINFILE':
+            folder, _, base_name = value.path.rpartition('/')
+            is_there = grid_files(directory / folder, base_name, input_file.get_value('RAINEXTENSION'), with_time=True)
+        elif card == 'INPUTDATAFILE':
+            is_there = Path(f'{path}.nodes').is_file()
+        else:
+            is_there = path.is_file()
+        if not is_there:
+            raise InputFileError(f'The {card} file "{value.path}" is not in the files of the scenario.')
+        if path.suffix in (SDF, GDF):
+            _check_description_file(input_file, card, path, directory)
+
+
+def _check_description_file(input_file, card, path, directory):
+    """Check a station or grid description file as tRIBS reads it with the options of the input file."""
+    options = input_file.run_options
+    if card.startswith('HYDROMET') and options.OPTEVAPOTRANS == OptEvapTrans.inactive:
+        return  # the file has to be there, but it is not read
+
+    with_time = None
+    if path.suffix == GDF:
+        with_time = card == 'HYDROMETGRID' or (card == 'LUGRID' and options.OPTLANDUSE == OptLanduse.dynamic)
+        absent = [row[0] for row in read_rows(path) if row[1] in ('', NO_DATA)]
+        if absent and card != 'HYDROMETGRID':
+            raise InputFileError(
+                f'The {card} file "{path.name}" has no grids for {", ".join(absent)}. Remove the variables without '
+                'grids from the file.'
+            )
+    missing = missing_data_files(path, directory, with_time)
+    if missing:
+        form = {None: '', True: ' (with a time in their name)', False: ' (without a time in their name)'}[with_time]
+        raise InputFileError(f'The {card} file "{path.name}" names files that are missing{form}: {", ".join(missing)}.')
+    if path.suffix == SDF:
+        old = [s.data_file for s in read_stations(path) if not is_tribs_6_file(directory / s.data_file)]
+        if old:
+            raise InputFileError(
+                f'The {card} data is in the tRIBS 5 format and must be converted: {", ".join(old)}.'
+            )

@@ -9,7 +9,7 @@ from tribs_adapter.io.file_paths import FileDatabasePath
 from tribs_adapter.io.input_file import InputFileError, tRIBSInput
 from tribs_adapter.io.legacy import tRIBSInput as tRIBS5Input
 from tribs_adapter.resources import Dataset, Scenario
-from tribs_adapter.workflows.run_simulation.assembly import assemble_model
+from tribs_adapter.workflows.run_simulation.assembly import assemble_model, mesh_center
 
 LOCATION_CARDS = ('UTCOFFSET', 'CENTROIDLAT', 'CENTROIDLONG')
 
@@ -131,7 +131,8 @@ def test_assemble_refuses_a_tribs_5_scenario(db_session, project_with_fdb, run_d
     ('RAINSOURCE', 2, 'GAUGESTATIONS'), ('RAINSOURCE', 1, 'RAINFILE'), ('RAINSOURCE', 1, 'RAINEXTENSION'),
     ('METDATAOPTION', 1, 'HYDROMETSTATIONS'), ('METDATAOPTION', 2, 'HYDROMETGRID'), ('OPTBEDROCK', 1, 'BEDROCKFILE'),
     ('OPTMESHINPUT', 1, 'INPUTDATAFILE'), ('OPTMESHINPUT', 2, 'POINTFILENAME'), ('OPTLANDUSE', 1, 'LUGRID'),
-    ('OPTLANDUSE', 2, 'LUGRID'), ('OPTSOILTYPE', 1, 'SCGRID'),
+    ('OPTLANDUSE', 2, 'LUGRID'), ('OPTSOILTYPE', 1, 'SCGRID'), ('OPTRADSHELT', 1, 'DEMFILE'),
+    ('OPTRADSHELT', 3, 'DEMFILE'), ('OPTRESERVOIR', 1, 'RESPOLYGONID'), ('OPTRESERVOIR', 1, 'RESDATA'),
 ])
 def test_assemble_names_a_card_an_option_needs(option, value, card, db_session, salas, upload, run_dir):
     scenario = upload(salas)
@@ -139,6 +140,77 @@ def test_assemble_names_a_card_an_option_needs(option, value, card, db_session, 
 
     with pytest.raises(ValueError, match=rf'no value for: .*{card} \(needed for {option} = {value}\)'):
         assemble_model(db_session, scenario, run_dir)
+
+
+@pytest.mark.parametrize('card', ['SOILTABLENAME', 'SOILMAPNAME', 'LANDTABLENAME', 'LANDMAPNAME', 'GWATERFILE'])
+def test_assemble_names_a_card_every_run_needs(card, db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _set_cards(scenario, **{card: FileDatabasePath()})
+
+    with pytest.raises(ValueError, match=rf'no value for: {card} \(needed for every run\)'):
+        assemble_model(db_session, scenario, run_dir)
+
+
+def test_assemble_needs_the_interval_of_restart_files_it_writes(db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _set_cards(scenario, RESTARTMODE=1, RESTARTINTRVL=None)
+
+    with pytest.raises(ValueError, match='RESTARTINTRVL'):
+        assemble_model(db_session, scenario, run_dir)
+
+
+@pytest.mark.parametrize('option', ['METDATAOPTION', 'GFLUXOPTION'])
+def test_assemble_refuses_options_evapotranspiration_does_not_run_with(option, db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _set_cards(scenario, **{option: 0})
+
+    with pytest.raises(ValueError, match=f'{option} cannot be 0 with OPTEVAPOTRANS = 1'):
+        assemble_model(db_session, scenario, run_dir)
+
+
+@pytest.mark.parametrize('card,path', [('GWATERFILE', 'Input/gone.iwt'), ('RAINFILE', 'Rain/gone')])
+def test_assemble_refuses_a_file_that_is_not_in_the_scenario(card, path, db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _set_cards(scenario, **{card: path})
+
+    with pytest.raises(InputFileError, match=f'The {card} file "{path}" is not in the files of the scenario'):
+        assemble_model(db_session, scenario, run_dir)
+
+
+def test_assemble_does_not_read_the_weather_of_a_run_without_evapotranspiration(db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _replace_stored_file(db_session, scenario, 'HYDROMETSTATIONS', '.mdf', 'Y M D H PA\n1990 6 1 0 1\n1990 6 2 0 1\n')
+    _set_cards(scenario, OPTEVAPOTRANS=0, RUNTIME=5000)
+
+    assemble_model(db_session, scenario, run_dir)
+
+    assert scenario.input_file.get_value('RUNTIME') == 5000
+
+
+@pytest.mark.parametrize('content,message', [
+    ('0\n', 'Could not read the nodes of "salas.points", the POINTFILENAME file'),
+    ('1\nnot a node\n', 'Could not read the nodes of "salas.points", the POINTFILENAME file'),
+])
+def test_assemble_says_which_mesh_file_it_cannot_read(content, message, db_session, salas, upload, run_dir):
+    scenario = upload(salas)
+    _replace_stored_file(db_session, scenario, 'POINTFILENAME', '.points', content)
+    _set_cards(scenario, UTCOFFSET=None)
+
+    with pytest.raises(InputFileError, match=message):
+        assemble_model(db_session, scenario, run_dir)
+
+
+def test_mesh_center_of_a_tin(db_session, salas, upload):
+    folder = salas / 'Mesh'
+    folder.mkdir()
+    (folder / 'tin.nodes').write_text('0\n2\n354000 3796000 1 0\n355000 3797000 2 0\n')
+    in_file = salas / 'salas.in'
+    lines = in_file.read_text().splitlines()
+    for card, value in (('INPUTDATAFILE', 'Mesh/tin'), ('OPTMESHINPUT', '1')):
+        lines[next(i for i, line in enumerate(lines) if line.startswith(f'{card}:')) + 1] = value
+    in_file.write_text('\n'.join(lines) + '\n')
+
+    assert mesh_center(db_session, upload(salas)) == pytest.approx((-106.58, 34.30), abs=0.01)
 
 
 def _replace_stored_file(db_session, scenario, card, suffix, content):
@@ -207,3 +279,21 @@ def test_assemble_names_land_use_grids_as_tribs_reads_them(option, names, expect
     grids = run_dir / 'Input' / 'landcover'
     assert sorted(p.name for p in grids.glob('*.asc')) == expected
     assert 'VH,Input/landcover/VH,asc' in (grids / 'landcover.gdf').read_text()
+
+
+def test_assemble_refuses_static_land_use_grids_with_a_time_in_their_name(db_session, salas, upload, run_dir):
+    _add_land_use_grids(salas, 2, ['VH0601200400.asc'])
+    scenario = upload(salas)
+
+    with pytest.raises(InputFileError, match=r'missing \(without a time in their name\): Input/landcover/VH'):
+        assemble_model(db_session, scenario, run_dir)
+
+
+def test_assemble_refuses_a_land_use_variable_without_grids(db_session, salas, upload, run_dir):
+    _add_land_use_grids(salas, 1, ['VH.asc'])
+    with (salas / 'Input' / 'landcover' / 'landcover.gdf').open('a') as f:
+        f.write('TF,NO_DATA,NO_DATA\n')
+    scenario = upload(salas)
+
+    with pytest.raises(InputFileError, match='LUGRID file "landcover.gdf" has no grids for TF'):
+        assemble_model(db_session, scenario, run_dir)

@@ -1,8 +1,8 @@
 import pytest
 
 from tribs_adapter.io.description_files import (
-    GridVariable, InputFileError, Station, find_data_files, has_timestamp, missing_data_files, read_grid_variables,
-    read_station_data, read_stations, repoint_data_files
+    GridVariable, InputFileError, Station, find_data_files, grid_files, has_timestamp, missing_data_files,
+    read_grid_variables, read_station_data, read_stations, repoint_data_files
 )
 
 SDF_HEADER = 'ID,DataFile,Northing,Easting,Elevation\n'
@@ -69,11 +69,34 @@ def test_find_data_files_drops_leading_folders_until_there_are_files(tmp_path):
     assert find_data_files(tmp_path, 'Weather/other.mdf') == []
 
 
-def test_find_data_files_takes_only_the_grid_with_exactly_the_base_name_when_there_is_one(tmp_path):
-    grid = _write(tmp_path / 'f.asc')
-    _write(tmp_path / 'field_capacity.asc')
+def test_grid_files_are_those_tribs_opens_for_the_base_name(tmp_path):
+    names = ['f.asc', 'f0101202000.asc', 'f010120200030.asc', 'field.asc', 'f_2020.asc', 'f.asc.aux.xml', 'f.txt']
+    for name in names:
+        _write(tmp_path / name)
 
-    assert find_data_files(tmp_path, 'f', 'asc') == [grid]
+    def found(**kwargs):
+        return [f.name for f in grid_files(tmp_path, 'f', 'asc', **kwargs)]
+
+    assert found() == ['f.asc', 'f0101202000.asc', 'f010120200030.asc']
+    assert found(with_time=True) == ['f0101202000.asc', 'f010120200030.asc']
+    assert found(with_time=False) == ['f.asc']
+
+
+def test_a_variable_does_not_take_the_grids_of_another_that_starts_with_its_name(tmp_path):
+    _write(tmp_path / 'VH0101202000.asc')
+
+    assert find_data_files(tmp_path, 'V', 'asc') == []
+
+
+def test_a_base_path_can_be_a_folder_of_grids_named_by_their_time(tmp_path):
+    grid = _write(tmp_path / 'landcover' / 'VH' / '0101202000.asc')
+    path = _write(tmp_path / 'landcover' / 'landcover.gdf', GDF_HEADER + 'VH,Input/VH/,.asc\n')
+    assert find_data_files(tmp_path / 'landcover', 'Input/VH/', 'asc') == [grid]
+
+    repoint_data_files(path, tmp_path)
+
+    assert path.read_text() == GDF_HEADER + 'VH,landcover/VH/,asc\n'
+    assert missing_data_files(path, tmp_path) == []
 
 
 def test_repoint_data_files_leads_to_the_files_from_the_model_folder(tmp_path):

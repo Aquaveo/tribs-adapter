@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from tribs_adapter.io.description_files import station_data_column
-from tribs_adapter.io.options import OptMetData, OptRainSource
+from tribs_adapter.io.options import OptEvapTrans, OptMetData, OptRainSource
 
 DATE_FORMAT = '%m/%d/%Y %H:%M'
 _TIME_COLUMNS = ('Y', 'M', 'D', 'H')
@@ -63,11 +63,13 @@ def read_mdf_period(path: Path | str) -> tuple[datetime, datetime]:
 
 
 def station_cards(input_file) -> list[str]:
-    """The station cards tRIBS reads with the options of the tRIBS 6 input file."""
+    """The cards of the station data tRIBS reads with the options of the tRIBS 6 input file. The weather is read only
+    for evapotranspiration."""
     cards = []
     if input_file.run_options.RAINSOURCE == OptRainSource.rainGauges:
         cards.append('GAUGESTATIONS')
-    if input_file.run_options.METDATAOPTION == OptMetData.stations:
+    has_weather = input_file.run_options.OPTEVAPOTRANS != OptEvapTrans.inactive
+    if has_weather and input_file.run_options.METDATAOPTION == OptMetData.stations:
         cards.append('HYDROMETSTATIONS')
     return cards
 
