@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -8,8 +9,10 @@ from tethysext.atcore.models.app_users import Resource
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
+from tribs_adapter.io.description_files import GDF, SDF, has_timestamp, is_tribs_6_file, repoint_data_files
 from tribs_adapter.io.file_paths import FileDatabasePath
 from tribs_adapter.io.input_file import InputFileError, tRIBSInput
+from tribs_adapter.io.options import OptLanduse
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
@@ -244,23 +247,34 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                 sub_dirs = Path(f.path).parent
                 export_dir = dir_path / sub_dirs
                 dataset.export(export_dir)
-                # Append STARTDATE to LUGRID files before extension
                 if card == 'LUGRID':
-                    # tRIBS expects land-use grids named <prefix><STARTDATE>.asc, e.g. LA0928202400.asc
-                    startdate = tribs_input.run_parameters.time_variables.STARTDATE.strftime('%m%d%Y%H')
-                    for file in dataset.file_collection_client.files:
-                        exported = export_dir / file
-                        if file.endswith('.asc'):
-                            exported.rename(exported.with_name(f'{exported.name[:2]}{startdate}.asc'))
-                        elif file.endswith('.aux.xml'):
-                            exported.unlink()
+                    self._name_land_use_grids(tribs_input, dataset, export_dir)
 
-                if Path(f.path).suffix == '.gdf':
-                    # Prepend the folder path to the files listed in the .gdf file
-                    file_path = dir_path / f.path
-                    self._prepend_folder_path_to_gdf_files(sub_dirs.name, file_path)
+                description_file = dir_path / f.path
+                if description_file.suffix in (SDF, GDF) and description_file.is_file():
+                    if is_tribs_6_file(description_file):
+                        repoint_data_files(description_file, dir_path)
+                    elif description_file.suffix == GDF:
+                        # Prepend the folder path to the files listed in the .gdf file
+                        self._prepend_folder_path_to_gdf_files(sub_dirs.name, description_file)
             else:
                 dataset.export(dir_path / f.path)  # e.g. "Forecast/" or "Restart/"
+
+    @staticmethod
+    def _name_land_use_grids(tribs_input: tRIBSInput, dataset: Dataset, export_dir: Path):  # noqa: F821
+        """Name the exported land use grids as tRIBS reads them, and leave out the sidecars of their layers.
+
+        tRIBS expects the grids of dynamic land use named <variable><MMDDYYYYHH>.asc, e.g. LA0928202400.asc. A grid
+        without a time in its name gets STARTDATE. The static grids of tRIBS 6 (OPTLANDUSE 2) have no time.
+        """
+        is_static = tribs_input.run_options.OPTLANDUSE == OptLanduse.staticGrids
+        startdate = tribs_input.run_parameters.time_variables.STARTDATE
+        for file in dataset.file_collection_client.files:
+            exported = export_dir / file
+            if file.endswith('.aux.xml'):
+                exported.unlink()
+            elif file.endswith('.asc') and not is_static and not has_timestamp(file):
+                exported.rename(exported.with_name(f'{exported.stem}{startdate:%m%d%Y%H}.asc'))
 
     def export(self, directory: Path | str, with_datasets=True):
         """Export the input file and input datasets for this Scenario.
@@ -360,7 +374,8 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                         path = str(Path('Rain') / Path(file).name)
         elif card in [
             "POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE",
-            "SNOWFILENAME", "RSPARAMFILE", "DYNVARFILE"
+            "SNOWFILENAME", "RSPARAMFILE", "DYNVARFILE", "CHANNELWIDTHFILE", "DEMFILE", "RESPOLYGONID", "RESDATA",
+            "GRAPHFILE"
         ]:
             # Get the name of the first file, store in Input directory
             path = str(Path('Input') / Path(files[0]).name)
@@ -382,9 +397,17 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                 if Path(file).suffix == '.gdf':
                     path = str(Path('Input') / Path(file).name)
         elif card == "RAINFILE":
-            # Get the name of the first file, store in Rain directory
-            path = str(Path('Rain') / Path(files[0]).name[0])
-        elif card in ["HYDROMETGRID", "HYDROMETCONVERT", "HYDROMETBASENAME"]:
+            # The base name of the hourly grids is what comes before their time (p0531200418.txt: p)
+            path = str(Path('Rain') / re.sub(r'\d{8,}$', '', Path(files[0]).stem))
+        elif card == "HYDROMETGRID":
+            for file in files:
+                if Path(file).suffix == '.gdf':
+                    path = str(Path('Weather') / Path(file).name)
+        elif card == "RESTARTDIR":
+            path = 'Restart'
+        elif card == "RESTARTFILE":
+            path = str(Path('Restart') / Path(files[0]).name)
+        elif card in ["HYDROMETCONVERT", "HYDROMETBASENAME"]:
             # Get the name of the first file, store in Weather directory
             path = str(Path('Weather') / Path(files[0]).name)
         elif card in ["GAUGECONVERT", "GAUGEBASENAME"]:

@@ -15,6 +15,7 @@ from tribs_adapter.io.options import (
     OptLuInterp, OptMeshInput, OptMetData, OptParallelMode, OptPercolation, OptRadShelt, OptRainDistribution,
     OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon, OptSnow, OptSoilType, OptWidthInterpolation
 )
+from tribs_adapter.io.description_files import GDF, NO_DATA, SDF, InputFileError, read_rows
 from tribs_adapter.io.file_paths import NOT_SET, FileDatabasePath, FileDatabasePathCollection
 import tribs_adapter.io.renderer as renderer
 from tribs_adapter.io.util import datetime_from_str, parse_in_file
@@ -29,10 +30,6 @@ LEGACY_OPTION_VALUES = {  # card -> smallest value that only tRIBS 5.x has
     'OPTEVAPOTRANS': 3,
 }
 LEGACY_ONLY_CARDS = ('OPTHEADER', 'OPTVIZ', 'CONVERTDATA', 'STOCHASTICMODE', 'FORECASTMODE', 'OUTHYDROFILENAME')
-
-
-class InputFileError(ValueError):
-    """A tRIBS input file, or a file it names, cannot be used. The message is written for the person who gave it."""
 
 
 class LegacyInputFileError(InputFileError):
@@ -540,29 +537,12 @@ class tRIBSInput(BaseModel):
         Returns:
             A list of paths to files listed in the SDF or GDF file.
         """
-        GDF = '.gdf'
-        SDF = '.sdf'
-        NO_DATA = 'NO_DATA'  # a GDF variable that has no grids
         paths = []
         model_root = Path(model_root)
         file_path = Path(file_path)
 
-        with file_path.open() as f:
-            lines = [line.strip() for line in f.readlines()]
-
-        # SDF: ID,DataFile,Northing,Easting,Elevation or GDF: Variable,BasePath,FileExtension
-        min_cols = 3 if file_path.suffix == GDF else 2
-        for line_number, line in enumerate(lines[1:], start=2):  # the first line names the columns
-            if not line:
-                continue
-            cols = [col.strip() for col in line.split(',')]
-            if len(cols) < min_cols:
-                raise InputFileError(
-                    f'line {line_number} of "{file_path.name}" does not have the {min_cols} or more comma separated '
-                    f'values of a tRIBS 6 {file_path.suffix} file ("{line}"). A tRIBS 5 {file_path.suffix} file must '
-                    'be converted.'
-                )
-            if not cols[1] or cols[1] == NO_DATA:
+        for cols in read_rows(file_path):
+            if cols[1] in ('', NO_DATA):
                 continue
             nested_file_path = model_root / Path(cols[1])
 
