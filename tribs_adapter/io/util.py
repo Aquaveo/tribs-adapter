@@ -5,7 +5,8 @@ from pathlib import Path
 
 IN_CARD_PATTERN = "^(?![#]+)(?P<card>[A-Z0-9]+):?.*$"
 IN_CARD_PROG = re.compile(IN_CARD_PATTERN)
-IN_NEXT_CARD_PROG = re.compile(r'^[A-Z][A-Z0-9]*:(\s|$)')
+# The next card's line: a card name and a colon. A slash after the colon makes it a path with a drive letter (C:\x).
+IN_NEXT_CARD_PROG = re.compile(r'^[A-Z][A-Z0-9]*:(?![\\/])')
 
 
 def datetime_from_str(s: str) -> datetime | str:

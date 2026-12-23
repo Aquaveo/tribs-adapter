@@ -114,7 +114,18 @@ def db_session(db_connection):
 
 
 @pytest.fixture(scope="function")
-def scenario_with_input_file(db_session, project_with_fdb, files_dir):
+def tribs_5_uploads(monkeypatch):
+    """Scenario.init reads its input file with the tRIBS 5.x model, as it did before the tRIBS 6 upgrade.
+
+    Scenarios made this way stand for the ones stored before the upgrade: a 5.x input file is refused now, so there
+    is no other way to make one with its datasets.
+    """
+    from tribs_adapter.io.legacy import tRIBSInput as tRIBS5Input
+    monkeypatch.setattr('tribs_adapter.resources.scenario.tRIBSInput', tRIBS5Input)
+
+
+@pytest.fixture(scope="function")
+def scenario_with_input_file(db_session, project_with_fdb, files_dir, tribs_5_uploads):
     input_file = files_dir / 'models' / 'salas' / 'salas.in'
     scenario = Scenario.new(
         session=db_session,

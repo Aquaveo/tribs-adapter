@@ -44,6 +44,9 @@ class DatasetTypes(StrEnum):
     TRIBS_RES_DATA = auto()
     TRIBS_SDF_RAIN_GAUGE = auto()
     TRIBS_SDF_HYDROMET_STATION = auto()
+    TRIBS_SNOW_PARAMS = auto()
+    TRIBS_STOMATAL_PARAMS = auto()
+    TRIBS_OUTPUT_VARIABLES = auto()
     TRIBS_TABLE_LANDUSE = auto()
     TRIBS_TABLE_SOIL = auto()
     TRIBS_TIN = auto()
@@ -88,6 +91,9 @@ InputDatasetTypes = (
     DatasetTypes.TRIBS_RES_DATA,
     DatasetTypes.TRIBS_SDF_RAIN_GAUGE,
     DatasetTypes.TRIBS_SDF_HYDROMET_STATION,
+    DatasetTypes.TRIBS_SNOW_PARAMS,
+    DatasetTypes.TRIBS_STOMATAL_PARAMS,
+    DatasetTypes.TRIBS_OUTPUT_VARIABLES,
     DatasetTypes.TRIBS_TABLE_LANDUSE,
     DatasetTypes.TRIBS_TABLE_SOIL,
     DatasetTypes.TRIBS_METIS,

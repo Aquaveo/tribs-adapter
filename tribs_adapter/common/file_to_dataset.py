@@ -218,7 +218,7 @@ FILE_TO_DATASET = {
         "is_output": False,
     },
     # Reservoir Data
-    "RESPOLYGONID ": {
+    "RESPOLYGONID": {
         "dataset_name": "Reservoir Polygon ID File",
         "dataset_type": DatasetTypes.TRIBS_RES_POLY,
         "file_extensions": [".res"],
@@ -232,6 +232,39 @@ FILE_TO_DATASET = {
         "dataset_name": "Reservoir Elevation-Discharge-Storage Data",
         "dataset_type": DatasetTypes.TRIBS_RES_DATA,
         "file_extensions": [".eds"],
+        "group_by_file_extension": False,
+        "is_basename": False,
+        "is_directory": False,
+        "is_input": True,
+        "is_output": False,
+    },
+    # tRIBS 6 module files
+    "SNOWFILENAME": {
+        "dataset_name": "Snow Parameter File",
+        "dataset_type": DatasetTypes.TRIBS_SNOW_PARAMS,
+        "file_extensions": [".spf"],
+        "group_by_file_extension": False,
+        "is_basename": False,
+        "is_directory": False,
+        "is_input": True,
+        "is_output": False,
+    },
+    # tRIBS 6
+    "RSPARAMFILE": {
+        "dataset_name": "Stomatal Resistance Parameter File",
+        "dataset_type": DatasetTypes.TRIBS_STOMATAL_PARAMS,
+        "file_extensions": [],
+        "group_by_file_extension": False,
+        "is_basename": False,
+        "is_directory": False,
+        "is_input": True,
+        "is_output": False,
+    },
+    # tRIBS 6
+    "DYNVARFILE": {
+        "dataset_name": "Spatial Output Variable List",
+        "dataset_type": DatasetTypes.TRIBS_OUTPUT_VARIABLES,
+        "file_extensions": [],
         "group_by_file_extension": False,
         "is_basename": False,
         "is_directory": False,
@@ -356,7 +389,8 @@ FILE_TO_DATASET = {
     "GRAPHFILE": {
         "dataset_name": "Parallel Mode Graph File",
         "dataset_type": DatasetTypes.TRIBS_GRAPH,
-        "file_extensions": [".graph"],
+        # tRIBS 6 reads and writes the reach partition as .reach; .graph is the tRIBS 5.x METIS graph
+        "file_extensions": [".reach", ".graph"],
         "group_by_file_extension": False,
         "is_basename": False,
         "is_directory": False,

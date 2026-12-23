@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Generator, Tuple
 import warnings
 
-from pydantic import UUID4, BaseModel, BeforeValidator, model_validator
+from pydantic import BaseModel, BeforeValidator
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
@@ -15,53 +15,13 @@ from tribs_adapter.io.legacy.options import (
     OptPercolation, OptRadShelt, OptRainDistribution, OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon,
     OptSnow, OptSoilType, OptStochasticMode, OptViz, OptWidthInterpolation
 )
+from tribs_adapter.io.file_paths import FileDatabasePath, FileDatabasePathCollection  # noqa: F401
 import tribs_adapter.io.renderer as renderer
 from tribs_adapter.io.util import datetime_from_str, parse_in_file
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 
 # Supporting Types and Models ---------------------------------------------------------------------------------------- #
 TribsDatetime = Annotated[datetime, BeforeValidator(lambda v: datetime_from_str(v))]
-
-
-class FileDatabasePath(BaseModel):
-    resource_id: UUID4 | list[UUID4] | None = None
-    file_collection_id: UUID4 | list[UUID4] | None = None
-    file_collection_paths: list[str] | list[list[str]] = list()
-    path: str = ""
-
-    @model_validator(mode='before')
-    def validate_model(cls, data: str | dict[str, Any]):
-        if isinstance(data, str):
-            return {
-                "resource_id": None,
-                "file_collection_id": None,
-                "file_collection_paths": list(),
-                "path": data,
-            }
-        elif isinstance(data, dict):
-            # Set empty string values for IDs to None
-            if data.get('resource_id', "") == "":
-                data['resource_id'] = None
-            if data.get('file_collection_id', "") == "":
-                data['file_collection_id'] = None
-            return data
-        raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
-
-
-class FileDatabasePathCollection(BaseModel):
-    file_database_paths: list[FileDatabasePath] = list()
-    path: str = ""
-
-    @model_validator(mode='before')
-    def validate_model(cls, data: str | dict[str, Any]):
-        if isinstance(data, str):
-            return {
-                "file_database_paths": list(),
-                "path": data,
-            }
-        elif isinstance(data, dict):
-            return data
-        raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
 
 class TimeVariables(BaseModel):
