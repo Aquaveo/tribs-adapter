@@ -3,10 +3,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from tribs_adapter.io.input_file import tRIBSInput
 from tribs_adapter.workflows.run_simulation.run_period import (
-    RunPeriod, read_mdf_period, resolve_run_period, station_data_period
+    RunPeriod, read_mdf_period, resolve_run_period, station_cards, station_data_period
 )
 
+STATION_CARDS = ['GAUGESTATIONS', 'HYDROMETSTATIONS']
 DATA_START = datetime(1979, 1, 1, 13)
 DATA_END = datetime(2022, 11, 19, 12)
 
@@ -123,7 +125,7 @@ def test_station_data_period_is_the_shared_start_and_the_earlier_end(tmp_path):
         tmp_path, {'rain.mdf': (DATA_START, 100)}, {'a.mdf': (DATA_START, 50), 'b.mdf': (DATA_START, 50)}
     )
 
-    assert station_data_period(session, scenario) == (DATA_START, DATA_START + timedelta(hours=49))
+    assert station_data_period(session, scenario, STATION_CARDS) == (DATA_START, DATA_START + timedelta(hours=49))
 
 
 def test_station_data_period_is_the_latest_start_and_the_earliest_end_of_all_files(tmp_path):
@@ -133,7 +135,9 @@ def test_station_data_period_is_the_latest_start_and_the_earliest_end_of_all_fil
         {'weather.mdf': (DATA_START + timedelta(hours=1), 50)},
     )
 
-    assert station_data_period(session, scenario) == (DATA_START + timedelta(hours=2), DATA_START + timedelta(hours=50))
+    period = station_data_period(session, scenario, STATION_CARDS)
+
+    assert period == (DATA_START + timedelta(hours=2), DATA_START + timedelta(hours=50))
 
 
 def test_station_data_period_refuses_data_with_no_time_in_common(tmp_path):
@@ -142,11 +146,35 @@ def test_station_data_period_refuses_data_with_no_time_in_common(tmp_path):
     )
 
     with pytest.raises(ValueError, match='no time in common'):
-        station_data_period(session, scenario)
+        station_data_period(session, scenario, STATION_CARDS)
 
 
 def test_station_data_period_refuses_a_dataset_without_mdf_files(tmp_path):
     session, scenario = _scenario_with_station_data(tmp_path, {'rain.mdf': (DATA_START, 10)}, {})
 
     with pytest.raises(ValueError, match='HYDROMETSTATIONS dataset of scenario "CF1" has no .mdf file'):
-        station_data_period(session, scenario)
+        station_data_period(session, scenario, STATION_CARDS)
+
+
+def test_station_data_period_reads_only_the_cards_given(tmp_path):
+    session, scenario = _scenario_with_station_data(tmp_path, {}, {'weather.mdf': (DATA_START, 10)})
+
+    period = station_data_period(session, scenario, ['HYDROMETSTATIONS'])
+
+    assert period == (DATA_START, DATA_START + timedelta(hours=9))
+
+
+@pytest.mark.parametrize('rainsource,metdataoption,expected', [
+    (2, 1, ['GAUGESTATIONS', 'HYDROMETSTATIONS']), (1, 1, ['HYDROMETSTATIONS']), (2, 2, ['GAUGESTATIONS']), (1, 0, []),
+])
+def test_station_cards_are_those_the_options_read(rainsource, metdataoption, expected):
+    input_file = tRIBSInput().set_value('RAINSOURCE', rainsource).set_value('METDATAOPTION', metdataoption)
+
+    assert station_cards(input_file) == expected
+
+
+def test_read_mdf_period_reads_a_tribs_6_file(tmp_path):
+    path = tmp_path / 'rain.mdf'
+    path.write_text('Year,Month,Day,Hour,Rain_mm/hr\n2020,1,1,0,0.0\n2020,1,1,1,0.0\n2020,2,3,4,0.0\n')
+
+    assert read_mdf_period(path) == (datetime(2020, 1, 1, 0), datetime(2020, 2, 3, 4))

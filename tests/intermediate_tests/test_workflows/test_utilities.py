@@ -1,3 +1,4 @@
+from datetime import datetime
 import os
 import sys
 from unittest import mock
@@ -14,6 +15,11 @@ def test_get_gmt_ofset():
     assert get_gmt_offset(90, 0) == 0
     assert get_gmt_offset(0, 180) == 12
     assert (get_gmt_offset(42, -112) == -6.0 or get_gmt_offset(42, -112) == -7.0)
+
+
+def test_get_gmt_offset_at_a_time_has_the_daylight_saving_of_that_time():
+    assert get_gmt_offset(42, -112, when=datetime(2020, 1, 1)) == -7.0
+    assert get_gmt_offset(42, -112, when=datetime(2020, 7, 1)) == -6.0
 
 
 def test_safe_str():

@@ -11,9 +11,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from tribs_adapter.io.description_files import station_data_column
+from tribs_adapter.io.options import OptMetData, OptRainSource
+
 DATE_FORMAT = '%m/%d/%Y %H:%M'
-STATION_CARDS = ('GAUGESTATIONS', 'HYDROMETSTATIONS')
-_TIME_COLUMNS = (b'Y', b'M', b'D', b'H')
+_TIME_COLUMNS = ('Y', 'M', 'D', 'H')
 
 
 @dataclass(frozen=True)
@@ -28,40 +30,55 @@ def read_mdf_period(path: Path | str) -> tuple[datetime, datetime]:
     """The times of the first and last rows of a tRIBS .mdf file, read from those two rows only.
 
     Args:
-        path: The .mdf file: a header row naming the columns, Y, M, D and H among them, then one row per time.
+        path: The .mdf file: a header row naming the columns, the year, month, day and hour among them, then one row
+            per time. Comma separated (tRIBS 6) or whitespace separated (tRIBS 5.x).
 
     Raises:
-        ValueError: When the header has no Y, M, D or H column, or the file has no data rows.
+        ValueError: When the header has no year, month, day or hour column, or the file has no data rows.
     """
     with open(path, 'rb') as f:
-        header = f.readline().split()
-        missing = [c.decode() for c in _TIME_COLUMNS if c not in header]
+        first_line = f.readline().decode()
+        separator = ',' if ',' in first_line else None
+        header = [station_data_column(name) for name in first_line.split(separator)]
+        missing = [c for c in _TIME_COLUMNS if c not in header]
         if missing:
             raise ValueError(f'{path} has no {", ".join(missing)} column in its header.')
         columns = [header.index(c) for c in _TIME_COLUMNS]
 
-        first = f.readline()
+        data_start = f.tell()
+        first = f.readline().decode()
         # The last row is in the file's last few KB: rows are a few hundred bytes at most.
         size = f.seek(0, os.SEEK_END)
-        f.seek(max(0, size - 8192))
-        last = next((row for row in reversed(f.read().splitlines()) if row.strip()), b'')
+        f.seek(max(data_start, size - 8192))
+        last = next((row for row in reversed(f.read().decode().splitlines()) if row.strip()), '')
 
-    if not first.strip() or not last.strip() or last.split() == header:
+    if not first.strip() or not last.strip():
         raise ValueError(f'{path} has no data rows.')
 
-    def _time(row: bytes) -> datetime:
-        values = row.split()
+    def _time(row: str) -> datetime:
+        values = row.split(separator)
         return datetime(*(int(float(values[i])) for i in columns))
 
     return _time(first), _time(last)
 
 
-def station_data_period(session, scenario) -> tuple[datetime, datetime]:
+def station_cards(input_file) -> list[str]:
+    """The station cards tRIBS reads with the options of the tRIBS 6 input file."""
+    cards = []
+    if input_file.run_options.RAINSOURCE == OptRainSource.rainGauges:
+        cards.append('GAUGESTATIONS')
+    if input_file.run_options.METDATAOPTION == OptMetData.stations:
+        cards.append('HYDROMETSTATIONS')
+    return cards
+
+
+def station_data_period(session, scenario, cards) -> tuple[datetime, datetime]:
     """The period all of the scenario's rain and weather .mdf files cover: the latest start and the earliest end.
 
     Args:
         session: Session of the database the scenario's datasets are in.
-        scenario: The scenario, with GAUGESTATIONS and HYDROMETSTATIONS datasets of .mdf files.
+        scenario: The scenario, with a dataset of .mdf files for each of the cards.
+        cards: The station cards the run reads (see ``station_cards``), at least one.
 
     Raises:
         ValueError: When a dataset is missing or has no .mdf file, or the files have no time in common.
@@ -69,7 +86,7 @@ def station_data_period(session, scenario) -> tuple[datetime, datetime]:
     from tribs_adapter.resources import Dataset
 
     starts, ends = [], []
-    for card in STATION_CARDS:
+    for card in cards:
         value = scenario.input_file.get_value(card)
         dataset = session.query(Dataset).get(value.resource_id) if getattr(value, 'resource_id', None) else None
         if dataset is None:
