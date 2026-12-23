@@ -1,23 +1,26 @@
+"""The tRIBS 6 input file (*.in) as a model. The 5.x model is in tribs_adapter.io.legacy.input_file."""
 import copy
 from enum import auto, unique
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Generator, Tuple
+from typing import Any, Generator, Tuple, get_args
 import warnings
 
-from pydantic import UUID4, BaseModel, BeforeValidator, model_validator
+from pydantic import UUID4, BaseModel, BeforeValidator, ConfigDict, model_validator
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
 from tribs_adapter.io.options import (
-    OptBedrock, OptConvertData, OptEvapTrans, OptForecastMode, OptGFlux, OptGraph, OptGroundwater, OptGwFile, OptHeader,
-    OptHillAlbedo, OptIntercept, OptInterhydro, OptLanduse, OptLuInterp, OptMeshInput, OptMetData, OptParallelMode,
-    OptPercolation, OptRadShelt, OptRainDistribution, OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon,
-    OptSnow, OptSoilType, OptStochasticMode, OptViz, OptWidthInterpolation
+    OptBedrock, OptEvapTrans, OptGFlux, OptGraph, OptGroundwater, OptGwFile, OptHillAlbedo, OptIntercept, OptLanduse,
+    OptLuInterp, OptMeshInput, OptMetData, OptParallelMode, OptPercolation, OptRadShelt, OptRainDistribution,
+    OptRainSource, OptSpatial, OptReservoir, OptRestartMode, OptRunon, OptSnow, OptSoilType, OptWidthInterpolation
 )
 import tribs_adapter.io.renderer as renderer
 from tribs_adapter.io.util import datetime_from_str, parse_in_file
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
+
+# tRIBS 6 input files write this word for a value that is not set (e.g. "RESTARTINTRVL" followed by "None").
+NOT_SET = 'None'
 
 # Supporting Types and Models ---------------------------------------------------------------------------------------- #
 TribsDatetime = Annotated[datetime, BeforeValidator(lambda v: datetime_from_str(v))]
@@ -32,6 +35,7 @@ class FileDatabasePath(BaseModel):
     @model_validator(mode='before')
     def validate_model(cls, data: str | dict[str, Any]):
         if isinstance(data, str):
+            data = '' if data == NOT_SET else data
             return {
                 "resource_id": None,
                 "file_collection_id": None,
@@ -44,6 +48,8 @@ class FileDatabasePath(BaseModel):
                 data['resource_id'] = None
             if data.get('file_collection_id', "") == "":
                 data['file_collection_id'] = None
+            if data.get('path') == NOT_SET:
+                data['path'] = ''
             return data
         raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
@@ -57,20 +63,26 @@ class FileDatabasePathCollection(BaseModel):
         if isinstance(data, str):
             return {
                 "file_database_paths": list(),
-                "path": data,
+                "path": '' if data == NOT_SET else data,
             }
         elif isinstance(data, dict):
+            if data.get('path') == NOT_SET:
+                data['path'] = ''
             return data
         raise TypeError(f'Expected str or dict, got "{type(data).__name__}" instead.')
 
 
-class TimeVariables(BaseModel):
+class CardGroup(BaseModel):
+    """A group of cards. A value assigned to a card is validated, so set_value takes the same raw values a file has."""
+    model_config = ConfigDict(validate_assignment=True)
+
+
+class TimeVariables(CardGroup):
     STARTDATE: TribsDatetime | None = datetime.now()
     RUNTIME: float = 1440.0
     TIMESTEP: float = 3.75
     GWSTEP: float = 30.0
     METSTEP: float = 60.0
-    ETISTEP: float = 1.0
     RAININTRVL: float = 1.0
     OPINTRVL: float = 1.0
     SPOPINTRVL: float = 168.0
@@ -78,10 +90,8 @@ class TimeVariables(BaseModel):
     RAINSEARCH: float = 24.0
 
 
-class RoutingVariables(BaseModel):
+class RoutingVariables(CardGroup):
     BASEFLOW: float = 0.01
-    VELOCITYCOEF: float = 0.6
-    VELOCITYRATIO: float = 70.0
     KINEMVELCOEF: float = 25.0
     FLOWEXP: float = 0.4
     CHANNELROUGHNESS: float = 0.3
@@ -91,22 +101,24 @@ class RoutingVariables(BaseModel):
     CHANNELWIDTHFILE: FileDatabasePath = FileDatabasePath()
 
 
-class MeteorologicalVariables(BaseModel):
+class MeteorologicalVariables(CardGroup):
     TLINKE: float = 2.0
-    MINSNTEMP: float = -27.0
     TEMPLAPSE: float = -0.0065
     PRECLAPSE: float = 0.0
-    SNLIQFRAC: float = 0.6
+    # Where the watershed is, for the position of the sun. tRIBS needs all three when OPTEVAPOTRANS is not 0.
+    UTCOFFSET: float | None = None  # hours
+    CENTROIDLAT: float | None = None  # decimal degrees
+    CENTROIDLONG: float | None = None  # decimal degrees, west negative
 
 
-class RunParameters(BaseModel):
+class RunParameters(CardGroup):
     time_variables: TimeVariables = TimeVariables()
     routing_variables: RoutingVariables = RoutingVariables()
     meteorological_variables: MeteorologicalVariables = MeteorologicalVariables()
 
 
 # Run Options -------------------------------------------------------------------------------------------------------- #
-class RunOptions(BaseModel):
+class RunOptions(CardGroup):
     OPTMESHINPUT: OptMeshInput = OptMeshInput.tMesh
     RAINSOURCE: OptRainSource = OptRainSource.rainGauges
     OPTEVAPOTRANS: OptEvapTrans = OptEvapTrans.penmanMonteith
@@ -118,7 +130,6 @@ class RunOptions(BaseModel):
     OPTLUINTERP: OptLuInterp = OptLuInterp.constant
     GFLUXOPTION: OptGFlux = OptGFlux.forceRestore
     METDATAOPTION: OptMetData = OptMetData.hydroMetGrid
-    CONVERTDATA: OptConvertData = OptConvertData.inactive
     OPTBEDROCK: OptBedrock = OptBedrock.gridded
     OPTGROUNDWATER: OptGroundwater = OptGroundwater.moduleOn
     WIDTHINTERPOLATION: OptWidthInterpolation = OptWidthInterpolation.measuredAndObservered
@@ -130,14 +141,12 @@ class RunOptions(BaseModel):
 
 
 # Files and Pathnames ------------------------------------------------------------------------------------------------ #
-class MeshGeneration(BaseModel):
+class MeshGeneration(CardGroup):
     INPUTDATAFILE: FileDatabasePath = FileDatabasePath()
     POINTFILENAME: FileDatabasePath = FileDatabasePath()
-    INPUTTIME: int = 0
-    ARCINFOFILENAME: FileDatabasePath = FileDatabasePath()
 
 
-class ResamplingGrids(BaseModel):
+class ResamplingGrids(CardGroup):
     SOILTABLENAME: FileDatabasePath = FileDatabasePath()
     SOILMAPNAME: FileDatabasePath = FileDatabasePath()
     LANDTABLENAME: FileDatabasePath = FileDatabasePath()
@@ -146,95 +155,76 @@ class ResamplingGrids(BaseModel):
     DEMFILE: FileDatabasePath = FileDatabasePath()
     RAINFILE: FileDatabasePath = FileDatabasePath()
     RAINEXTENSION: str = ""
+    RAINDISTRIBUTION: OptRainDistribution = OptRainDistribution.spatiallyDistributed
     DEPTHTOBEDROCK: float = 10.0
     BEDROCKFILE: FileDatabasePath = FileDatabasePath()
     LUGRID: FileDatabasePath = FileDatabasePath()
     SCGRID: FileDatabasePath = FileDatabasePath()
 
 
-class MeteorologicalData(BaseModel):
+class MeteorologicalData(CardGroup):
     HYDROMETSTATIONS: FileDatabasePath = FileDatabasePath()
     HYDROMETGRID: FileDatabasePath = FileDatabasePath()
-    HYDROMETCONVERT: FileDatabasePath = FileDatabasePath()
-    HYDROMETBASENAME: FileDatabasePath = FileDatabasePath()
     GAUGESTATIONS: FileDatabasePath = FileDatabasePath()
-    GAUGECONVERT: FileDatabasePath = FileDatabasePath()
-    GAUGEBASENAME: FileDatabasePath = FileDatabasePath()
 
 
-class ReservoirData(BaseModel):
+class ReservoirData(CardGroup):
     RESPOLYGONID: FileDatabasePath = FileDatabasePath()
     RESDATA: FileDatabasePath = FileDatabasePath()
 
 
-class OutputData(BaseModel):
+class ModuleData(CardGroup):
+    """Parameter files of optional modules. tRIBS uses built-in values for a file that is not given."""
+    SNOWFILENAME: FileDatabasePath = FileDatabasePath()  # snow parameters (*.spf)
+    RSPARAMFILE: FileDatabasePath = FileDatabasePath()  # stomatal resistance parameters
+
+
+class OutputData(CardGroup):
     OUTFILENAME: FileDatabasePathCollection = FileDatabasePathCollection()
-    OUTHYDROFILENAME: FileDatabasePathCollection = FileDatabasePathCollection()
-    OUTHYDROEXTENSION: str = "mrf"
-    RIBSHYDOUTPUT: int = 0
     NODEOUTPUTLIST: FileDatabasePath = FileDatabasePath()
     HYDRONODELIST: FileDatabasePath = FileDatabasePath()
     OUTLETNODELIST: FileDatabasePath = FileDatabasePath()
     OPTSPATIAL: OptSpatial = OptSpatial.spatialoutputOn
-    OPTINTERHYDRO: OptInterhydro = OptInterhydro.intermediatehydrographsOff
-    OPTHEADER: OptHeader = OptHeader.outputheadersOn
+    DYNVARFILE: FileDatabasePath = FileDatabasePath()  # which variables go into the spatial output
 
 
-class FilesAndPathnames(BaseModel):
+class FilesAndPathnames(CardGroup):
     mesh_generation: MeshGeneration = MeshGeneration()
     resampling_grids: ResamplingGrids = ResamplingGrids()
     meteorological_data: MeteorologicalData = MeteorologicalData()
     output_data: OutputData = OutputData()
     reservoir_data: ReservoirData = ReservoirData()
+    module_data: ModuleData = ModuleData()
 
 
 # Modes -------------------------------------------------------------------------------------------------------------- #
-class RainfallForecasting(BaseModel):
-    FORECASTMODE: OptForecastMode = OptForecastMode.inactive
-    FORECASTTIME: float | None = None
-    FORECASTLEADTIME: float | None = None
-    FORECASTLENGTH: float | None = None
-    FORECASTFILE: FileDatabasePath = FileDatabasePath()
-    CLIMATOLOGY: float | None = None
-    RAINDISTRIBUTION: OptRainDistribution = OptRainDistribution.spatiallyDistRadar
+class ChannelTransmissionLosses(CardGroup):
+    CHANNELCONDUCTIVITY: float = 0.0
+    TRANSIENTCONDUCTIVITY: float = 0.0
+    TRANSIENTTIME: float = 0.0
+    CHANNELPOROSITY: float = 0.0
+    CHANPOREINDEX: float = 0.0
+    CHANPSIB: float = 0.0
 
 
-class StochasticClimateForcing(BaseModel):
-    STOCHASTICMODE: OptStochasticMode = OptStochasticMode.inactive
-    PMEAN: float = 0
-    STDUR: float = 0
-    ISTDUR: float = 0
-    SEED: float = 0.5
-    PERIOD: float | None = None
-    MAXPMEAN: float | None = None
-    MAXSTDURMN: float | None = None
-    MAXISTDURMN: float | None = None
-    WEATHERTABLENAME: FileDatabasePath = FileDatabasePath()
-
-
-class RestartMode(BaseModel):
+class RestartMode(CardGroup):
     RESTARTMODE: OptRestartMode = OptRestartMode.inactive
-    RESTARTINTRVL: float = 8760.0
+    RESTARTINTRVL: float | None = None  # hours; only read when RESTARTMODE writes restart files
     RESTARTDIR: FileDatabasePath = FileDatabasePath()
     RESTARTFILE: FileDatabasePath = FileDatabasePath()
 
 
-class ParallelMode(BaseModel):
+class ParallelMode(CardGroup):
     PARALLELMODE: OptParallelMode = OptParallelMode.parallel
-    GRAPHOPTION: OptGraph = OptGraph.default
+    GRAPHOPTION: OptGraph = OptGraph.surfaceFlow
     GRAPHFILE: FileDatabasePath = FileDatabasePath()
+    NUMPARTITIONS: int | None = None  # only read with PARALLELMODE 2 (partition only)
 
 
-class Modes(BaseModel):
-    rainfall_forecasting: RainfallForecasting = RainfallForecasting()
-    stochastic_climate_forcing: StochasticClimateForcing = StochasticClimateForcing()
+class Modes(CardGroup):
+    channel_transmission_losses: ChannelTransmissionLosses = ChannelTransmissionLosses()
     restart: RestartMode = RestartMode()
     parallel: ParallelMode = ParallelMode()
-
-
-class VisualizationOptions(BaseModel):
-    OPTVIZ: OptViz = OptViz.inactive
-    OUTVIZFILENAME: FileDatabasePath = FileDatabasePath()
 
 
 # Base Model --------------------------------------------------------------------------------------------------------- #
@@ -244,7 +234,6 @@ class tRIBSInput(BaseModel):
     run_options: RunOptions = RunOptions()
     files_and_pathnames: FilesAndPathnames = FilesAndPathnames()
     modes: Modes = Modes()
-    visualization: VisualizationOptions = VisualizationOptions()
 
     @unique
     class FilesMode(StrEnum):
@@ -283,53 +272,28 @@ class tRIBSInput(BaseModel):
 
     @classmethod
     def from_flat_dict(cls, flat_dict: dict[str, Any], input_file_name: str) -> "tRIBSInput":
-        """Create a new tRIBSInput instance from the given flat dictionary of tRIBS Model Input File data."""
-        # Run Parameters
-        time_variables = TimeVariables(**flat_dict)
-        routing_variables = RoutingVariables(**flat_dict)
-        run_parameters = RunParameters(time_variables=time_variables, routing_variables=routing_variables)
+        """Create a new tRIBSInput instance from the given flat dictionary of tRIBS Model Input File data.
 
-        # Run Options
-        run_options = RunOptions(**flat_dict)
+        A card whose value is the word None is not set: it becomes None where the card allows that (for example
+        RESTARTINTRVL) and is otherwise treated as not given, so it takes its default. Cards that are not part of
+        the tRIBS 6 input file are ignored.
+        """
 
-        # Files and Pathnames
-        mesh_generation = MeshGeneration(**flat_dict)
-        resampling_grids = ResamplingGrids(**flat_dict)
-        meteorological_data = MeteorologicalData(**flat_dict)
-        reservoir_data = ReservoirData(**flat_dict)
-        output_data = OutputData(**flat_dict)
-        files_and_pathnames = FilesAndPathnames(
-            mesh_generation=mesh_generation,
-            resampling_grids=resampling_grids,
-            meteorological_data=meteorological_data,
-            reservoir_data=reservoir_data,
-            output_data=output_data
-        )
+        def build(model_class: type[BaseModel]) -> BaseModel:
+            """An instance of model_class with its cards, and its nested groups, filled from the flat dictionary."""
+            values = {}
+            for name, field in model_class.model_fields.items():
+                if isinstance(field.annotation, type) and issubclass(field.annotation, BaseModel) \
+                        and not issubclass(field.annotation, (FileDatabasePath, FileDatabasePathCollection)):
+                    values[name] = build(field.annotation)
+                elif name in flat_dict and flat_dict[name] != NOT_SET:
+                    values[name] = flat_dict[name]
+                elif name in flat_dict and type(None) in get_args(field.annotation):
+                    values[name] = None
+            return model_class(**values)
 
-        # Modes
-        rainfall_forecasting = RainfallForecasting(**flat_dict)
-        stochastic_climate_forcing = StochasticClimateForcing(**flat_dict)
-        restart_mode = RestartMode(**flat_dict)
-        parallel_mode = ParallelMode(**flat_dict)
-        modes = Modes(
-            rainfall_forecasting=rainfall_forecasting,
-            stochastic_climate_forcing=stochastic_climate_forcing,
-            restart=restart_mode,
-            parallel=parallel_mode
-        )
-
-        # Visualization
-        visualization_options = VisualizationOptions(**flat_dict)
-
-        tribs_input = cls(
-            file_name=input_file_name,
-            run_parameters=run_parameters,
-            run_options=run_options,
-            files_and_pathnames=files_and_pathnames,
-            modes=modes,
-            visualization=visualization_options
-        )
-
+        tribs_input = build(cls)
+        tribs_input.file_name = input_file_name
         return tribs_input
 
     def copy_update(self, update_dict: dict) -> "tRIBSInput":
@@ -351,7 +315,7 @@ class tRIBSInput(BaseModel):
         self_flat = flatten(self_dict)
         update_flat = flatten(update_dict)
         self_flat.update(update_flat)
-        return tRIBSInput.from_flat_dict(self_flat, self_flat["file_name"])
+        return type(self).from_flat_dict(self_flat, self_flat["file_name"])
 
     def to_input_file(self, path: Path | str) -> Path:
         """Export this tRIBSInput instance to the tRIBS Model Input File format (*.in).
@@ -381,26 +345,29 @@ class tRIBSInput(BaseModel):
             f.write(rendered)
         return path
 
+    @staticmethod
+    def _is_group(field: Any) -> bool:
+        """True for a group of cards, False for a card's value (file path models are values)."""
+        return isinstance(field, BaseModel) and not isinstance(field, (FileDatabasePath, FileDatabasePathCollection))
+
     def files(self, /, mode: FilesMode = FilesMode.ALL_FILES) -> Generator[Tuple[str, FileDatabasePath], None, None]:
-        """Generator that yields all file fields referenced in the tRIBS Model Input File.
+        """Generator that yields the file cards that were given a value, with their value.
 
         Args:
             mode: Mode flag to filter the yielded file fields by. Defaults to FilesMode.ALL_FILES.
         """
-
-        # Recursively yield all FileDatabasePath fields in the model
         def _yield_file_fields(model: BaseModel) -> Generator[FileDatabasePath, None, None]:
-            # Note: model_fields_set only yields fields that were set during initialization
-            for card in model.model_fields_set:
+            for card in type(model).model_fields:
                 field = getattr(model, card)
-                if isinstance(field, (FileDatabasePath, FileDatabasePathCollection)):
+                if self._is_group(field):
+                    yield from _yield_file_fields(field)
+                elif card in model.model_fields_set and isinstance(field,
+                                                                   (FileDatabasePath, FileDatabasePathCollection)):
                     if mode == self.FilesMode.INPUT_ONLY and card not in self.input_file_cards:
                         continue  # Skip non-input file fields
                     elif mode == self.FilesMode.OUTPUT_ONLY and card not in self.output_file_cards:
                         continue  # Skip non-output file fields
                     yield card, field
-                elif isinstance(field, BaseModel):
-                    yield from _yield_file_fields(field)
 
         yield from _yield_file_fields(self)
 
@@ -409,19 +376,17 @@ class tRIBSInput(BaseModel):
 
         Args:
             card: The card to get the value of.
+            default: What to return for a card that was not given a value, or that the input file does not have.
 
         Returns:
             The value of the given card.
         """
-
-        # Recursively yield all FileDatabasePath fields in the model
         def _get_card_value(model: BaseModel, card: str) -> str | None:
-            # Note: model_fields_set only yields fields that were set during initialization
-            for c in model.model_fields_set:
+            for c in type(model).model_fields:
                 field = getattr(model, c)
                 if c == card:
-                    return field
-                elif isinstance(field, BaseModel):
+                    return field if c in model.model_fields_set else None
+                elif self._is_group(field):
                     val = _get_card_value(field, card)
                     if val is not None:
                         return val
@@ -431,8 +396,8 @@ class tRIBSInput(BaseModel):
 
         return val if val is not None else default
 
-    def set_value(self, card: str, value: Any) -> None:
-        """Set the value of the given card.
+    def set_value(self, card: str, value: Any) -> "tRIBSInput":
+        """Set the value of the given card, whether or not it had a value before.
 
         Args:
             card: The card to set the value of.
@@ -440,19 +405,22 @@ class tRIBSInput(BaseModel):
 
         Returns:
             The updated tRIBSInput instance.
-        """
 
-        # Recursively yield all FileDatabasePath fields in the model
-        def _set_card_value(model: BaseModel, card: str, value: Any) -> None:
-            # Note: model_fields_set only yields fields that were set during initialization
-            for c in model.model_fields_set:
-                field = getattr(model, c)
+        Raises:
+            KeyError: If the tRIBS 6 input file has no such card.
+        """
+        def _set_card_value(model: BaseModel, card: str, value: Any) -> bool:
+            for c in type(model).model_fields:
                 if c == card:
                     setattr(model, c, value)
-                elif isinstance(field, BaseModel):
-                    _set_card_value(field, card, value)
+                    return True
+                field = getattr(model, c)
+                if self._is_group(field) and _set_card_value(field, card, value):
+                    return True
+            return False
 
-        _set_card_value(self, card, value)
+        if not _set_card_value(self, card, value):
+            raise KeyError(f'"{card}" is not a card of the tRIBS 6 input file.')
         return self
 
     def get_expected_file_extensions(self, card: str) -> list[str]:

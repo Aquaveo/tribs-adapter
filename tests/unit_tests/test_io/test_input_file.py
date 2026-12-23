@@ -1,697 +1,276 @@
 import datetime
 import json
 
-from pydantic import BaseModel
 import pytest
-from pytest_unordered import unordered
 
-from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection
-from tribs_adapter.io.options import OptMeshInput, OptIntercept
+from tribs_adapter.io import options
+from tribs_adapter.io.input_file import FileDatabasePath, FileDatabasePathCollection, tRIBSInput
+from tribs_adapter.io.util import parse_in_file
 
+BENCHMARKS = ['salas_snow', 'cf01']
 
-def compare_file_contents(out_file, expected_file):
-    with open(out_file, 'r') as f:
-        out_lines = f.read()
-
-    with open(expected_file, 'r') as f:
-        comp_lines = f.read()
-
-    assert out_lines == comp_lines
-
-
-@pytest.mark.parametrize(
-    "input_file,expected_fixture", [
-        ('salas.in', 'salas_raw_paths'),
-        ('smallbasin.in', 'smallbasin_raw_paths'),
-    ]
-)
-def test_tRIBSInput_from_input_file(request, input_file, expected_fixture, input_files_dir):
-    expected = request.getfixturevalue(expected_fixture)
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-    p = t.model_dump()
-    assert p == expected
+# Cards of the tRIBS 5.x input file that tRIBS 6 no longer has
+REMOVED_CARDS = [
+    'ETISTEP', 'VELOCITYCOEF', 'VELOCITYRATIO', 'MINSNTEMP', 'SNLIQFRAC', 'CONVERTDATA', 'INPUTTIME',
+    'ARCINFOFILENAME', 'HYDROMETCONVERT', 'HYDROMETBASENAME', 'GAUGECONVERT', 'GAUGEBASENAME', 'OUTHYDROFILENAME',
+    'OUTHYDROEXTENSION', 'RIBSHYDOUTPUT', 'OPTINTERHYDRO', 'OPTHEADER', 'FORECASTMODE', 'FORECASTFILE',
+    'FORECASTTIME', 'FORECASTLEADTIME', 'FORECASTLENGTH', 'CLIMATOLOGY', 'STOCHASTICMODE', 'PMEAN', 'STDUR', 'ISTDUR',
+    'SEED', 'PERIOD', 'MAXPMEAN', 'MAXSTDURMN', 'MAXISTDURMN', 'WEATHERTABLENAME', 'OPTVIZ', 'OUTVIZFILENAME',
+]
 
 
-@pytest.mark.parametrize(
-    "input_fixture,expected_file", [
-        ('salas_raw_paths', 'salas__tRIBSInput_to_input_file.in'),
-        ('smallbasin_raw_paths', 'smallbasin__tRIBSInput_to_input_file.in'),
-    ]
-)
-def test_tRIBSInput_to_input_file(request, input_fixture, expected_file, tmp_path, input_files_dir):
-    input_dict = request.getfixturevalue(input_fixture)
-    t = tRIBSInput(**input_dict)
-
-    # Prepare paths for output file and expected file
-    out_path = tmp_path / 'foo.in'
-    expected_path = input_files_dir / expected_file
-
-    # Write tRIBSInput object to input file (*.in)
-    dot_in_path = t.to_input_file(out_path)
-    assert dot_in_path.name == 'foo.in'
-
-    # Compare written input file with expected file
-    compare_file_contents(out_path, expected_path)
+@pytest.fixture
+def v6_dir(input_files_dir):
+    return input_files_dir / 'v6'
 
 
-@pytest.mark.parametrize(
-    "input_fixture,expected_file", [
-        ('salas_raw_paths', 'salas__tRIBSInput_to_input_file.in'),
-        ('smallbasin_raw_paths', 'smallbasin__tRIBSInput_to_input_file.in'),
-    ]
-)
-def test_tRIBSInput_to_input_file_dir_exists(request, input_fixture, expected_file, tmp_path, input_files_dir):
-    input_dict = request.getfixturevalue(input_fixture)
-    t = tRIBSInput(**input_dict)
-
-    # Prepare paths for output file and expected file
-    out_path = tmp_path  # Dir that already exists
-    expected_path = input_files_dir / expected_file
-
-    # Write tRIBSInput object to input file (*.in)
-    dot_in_path = t.to_input_file(out_path)
-    assert dot_in_path.name == t.file_name
-
-    # Compare written input file with expected file
-    compare_file_contents(dot_in_path, expected_path)
+def _written_cards(tribs_input, tmp_path):
+    """Card -> value text of the file the model writes."""
+    return parse_in_file(tribs_input.to_input_file(tmp_path / 'written.in'))
 
 
-@pytest.mark.parametrize(
-    "input_fixture,expected_file", [
-        ('salas_raw_paths', 'salas__tRIBSInput_to_input_file.in'),
-        ('smallbasin_raw_paths', 'smallbasin__tRIBSInput_to_input_file.in'),
-    ]
-)
-def test_tRIBSInput_to_input_file_dir_dne(request, input_fixture, expected_file, tmp_path, input_files_dir):
-    input_dict = request.getfixturevalue(input_fixture)
-    t = tRIBSInput(**input_dict)
+@pytest.mark.parametrize('name', BENCHMARKS)
+def test_from_input_file_reads_a_benchmark_control_file(name, v6_dir):
+    expected = json.loads((v6_dir / f'{name}.json').read_text())
 
-    # Prepare paths for output file and expected file
-    out_path = tmp_path / 'foo'  # Dir that doesn't exist
-    expected_path = input_files_dir / expected_file
+    tribs_input = tRIBSInput.from_input_file(v6_dir / f'{name}.in')
 
-    # Write tRIBSInput object to input file (*.in)
-    dot_in_path = t.to_input_file(out_path)
-    assert dot_in_path.name == t.file_name
-
-    # Compare written input file with expected file
-    compare_file_contents(dot_in_path, expected_path)
+    assert json.loads(tribs_input.model_dump_json()) == expected
 
 
-@pytest.mark.parametrize(
-    "input_fixture,expected_file", [
-        ('salas_raw_paths', 'salas.json'),
-        ('smallbasin_raw_paths', 'smallbasin.json'),
-    ]
-)
-def test_tRIBSInput_to_model_dump_json(request, input_fixture, expected_file, input_files_dir):
-    input_dict = request.getfixturevalue(input_fixture)
-    t = tRIBSInput(**input_dict)
-    dumped_json = t.model_dump_json()
+@pytest.mark.parametrize('name', BENCHMARKS)
+def test_to_input_file_writes_a_benchmark_control_file(name, v6_dir, tmp_path):
+    tribs_input = tRIBSInput(**json.loads((v6_dir / f'{name}.json').read_text()))
 
-    # Uncomment to update JSON files
-    # with open(input_files_dir / expected_file, 'w') as f:
-    #     f.write(dumped_json)
+    written = tribs_input.to_input_file(tmp_path / f'{name}.in')
 
-    with open(input_files_dir / expected_file, 'r') as f:
-        expected = f.read()
-
-    assert dumped_json == expected
+    assert written.read_text() == (v6_dir / f'{name}__written.in').read_text()
 
 
-@pytest.mark.parametrize(
-    "json_file,expected_fixture", [
-        ('salas.json', 'salas_raw_paths'),
-        ('smallbasin.json', 'smallbasin_raw_paths'),
-    ]
-)
-def test_tRIBSInput_from_model_dump_json(request, json_file, expected_fixture, input_files_dir):
-    expected_dict = request.getfixturevalue(expected_fixture)
-    with open(input_files_dir / json_file, 'r') as f:
-        in_json_str = f.read()
+@pytest.mark.parametrize('name', BENCHMARKS)
+def test_a_written_file_reads_back_as_the_same_model(name, v6_dir, tmp_path):
+    tribs_input = tRIBSInput.from_input_file(v6_dir / f'{name}.in')
 
-    in_json = json.loads(in_json_str)
-    t = tRIBSInput(**in_json)
-    dumped_dict = t.model_dump()
+    read_back = tRIBSInput.from_input_file(tribs_input.to_input_file(tmp_path / f'{name}.in'))
 
-    assert dumped_dict == expected_dict
+    assert read_back.model_dump() == tribs_input.model_dump()
+    assert [card for card, _ in read_back.files()] == [card for card, _ in tribs_input.files()]
 
 
-@pytest.mark.parametrize(
-    "input_fixture,expected_file", [
-        ('salas_resource_paths', 'salas_resource_paths.json'),
-        ('smallbasin_resource_paths', 'smallbasin_resource_paths.json'),
-    ]
-)
-def test_tRIBSInput_to_model_dump_json_with_resource_paths(request, input_fixture, expected_file, input_files_dir):
-    input_dict = request.getfixturevalue(input_fixture)
-    t = tRIBSInput(**input_dict)
-    dumped_json = t.model_dump_json()
+def test_from_input_file_reads_the_cards_tribs_6_added(v6_dir):
+    tribs_input = tRIBSInput.from_input_file(v6_dir / 'cf01.in')
 
-    # Uncomment to update JSON files
-    # with open(input_files_dir / expected_file, 'w') as f:
-    #     f.write(dumped_json)
-
-    with open(input_files_dir / expected_file, 'r') as f:
-        expected = f.read()
-
-    assert dumped_json == expected
+    meteorological = tribs_input.run_parameters.meteorological_variables
+    assert (meteorological.UTCOFFSET, meteorological.CENTROIDLAT, meteorological.CENTROIDLONG) == (-7, 34.633, -111.563)
+    assert tribs_input.files_and_pathnames.module_data.SNOWFILENAME.path == 'Input/snow.spf'
+    assert tribs_input.run_parameters.time_variables.STARTDATE == datetime.datetime(2020, 1, 1, 0, 0)
 
 
-@pytest.mark.parametrize(
-    "json_file,expected_fixture", [
-        ('salas_resource_paths.json', 'salas_resource_paths'),
-        ('smallbasin_resource_paths.json', 'smallbasin_resource_paths'),
-    ]
-)
-def test_tRIBSInput_from_model_dump_json_with_resource_paths(request, json_file, expected_fixture, input_files_dir):
-    expected_dict = request.getfixturevalue(expected_fixture)
-    with open(input_files_dir / json_file, 'r') as f:
-        in_json_str = f.read()
+def test_from_input_file_reads_the_meteorological_parameters(v6_dir):
+    tribs_input = tRIBSInput.from_input_file(v6_dir / 'salas_snow.in')
 
-    in_json = json.loads(in_json_str)
-    t = tRIBSInput(**in_json)
-    dumped_dict = t.model_dump()
-
-    assert dumped_dict == expected_dict
+    assert tribs_input.run_parameters.meteorological_variables.TLINKE == 2.5
 
 
-@pytest.mark.parametrize(
-    "input_file,expected_cards", [
-        (
-            'salas.in', [
-                'WEATHERTABLENAME',
-                'BEDROCKFILE',
-                'GWATERFILE',
-                'SOILTABLENAME',
-                'SOILMAPNAME',
-                'RAINFILE',
-                'LANDTABLENAME',
-                'LANDMAPNAME',
-                'HYDRONODELIST',
-                'OUTLETNODELIST',
-                'NODEOUTPUTLIST',
-                'POINTFILENAME',
-                'INPUTDATAFILE',
-                'HYDROMETBASENAME',
-                'GAUGESTATIONS',
-                'HYDROMETCONVERT',
-                'HYDROMETSTATIONS',
-                'HYDROMETGRID',
-                'OUTFILENAME',
-                'OUTHYDROFILENAME',
-            ]
-        ),
-        (
-            'smallbasin.in', [
-                'BEDROCKFILE',
-                'GWATERFILE',
-                'SOILTABLENAME',
-                'SOILMAPNAME',
-                'RAINFILE',
-                'LANDTABLENAME',
-                'LANDMAPNAME',
-                'HYDRONODELIST',
-                'OUTLETNODELIST',
-                'NODEOUTPUTLIST',
-                'POINTFILENAME',
-                'INPUTDATAFILE',
-                'ARCINFOFILENAME',
-                'HYDROMETSTATIONS',
-                'HYDROMETBASENAME',
-                'OUTFILENAME',
-                'OUTHYDROFILENAME',
-            ]
-        ),
-    ]
-)
-def test_tRIBSInput_files(input_file, expected_cards, input_files_dir):
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
+def test_a_card_with_the_word_none_is_not_set(v6_dir):
+    tribs_input = tRIBSInput.from_input_file(v6_dir / 'salas_snow.in')  # DEMFILE, GAUGESTATIONS, RESTARTINTRVL: None
+
+    assert tribs_input.files_and_pathnames.resampling_grids.DEMFILE.path == ''
+    assert tribs_input.modes.restart.RESTARTINTRVL is None
+    assert 'DEMFILE' not in [card for card, _ in tribs_input.files()]
+    assert 'GAUGESTATIONS' not in [card for card, _ in tribs_input.files()]
+
+
+def test_from_flat_dict_ignores_the_cards_tribs_6_removed():
+    flat = {card: '1' for card in REMOVED_CARDS}
+    flat['RUNTIME'] = '12'
+
+    tribs_input = tRIBSInput.from_flat_dict(flat, 'model.in')
+
+    assert tribs_input.run_parameters.time_variables.RUNTIME == 12
+    assert set(REMOVED_CARDS).isdisjoint(json.dumps(tribs_input.model_dump(mode='json')).replace('"', ' ').split())
+
+
+def test_to_input_file_writes_no_removed_card(tmp_path):
+    written = _written_cards(tRIBSInput(), tmp_path)
+
+    assert set(REMOVED_CARDS).isdisjoint(written)
+
+
+def _file_cards(model):
+    """The names of every file card of the model."""
     cards = []
-    for card, field in t.files():
-        assert isinstance(field, (FileDatabasePath, FileDatabasePathCollection))
-        cards.append(card)
-    assert cards == unordered(expected_cards)
+    for name in type(model).model_fields:
+        value = getattr(model, name)
+        if tRIBSInput._is_group(value):
+            cards += _file_cards(value)
+        elif isinstance(value, (FileDatabasePath, FileDatabasePathCollection)):
+            cards.append(name)
+    return cards
 
 
-salas_all_files = (
-    'salas.in', tRIBSInput.FilesMode.ALL_FILES, [
-        'WEATHERTABLENAME',
-        'BEDROCKFILE',
-        'GWATERFILE',
-        'SOILTABLENAME',
-        'SOILMAPNAME',
-        'RAINFILE',
-        'LANDTABLENAME',
-        'LANDMAPNAME',
-        'HYDRONODELIST',
-        'OUTLETNODELIST',
-        'NODEOUTPUTLIST',
-        'POINTFILENAME',
-        'INPUTDATAFILE',
-        'HYDROMETBASENAME',
-        'GAUGESTATIONS',
-        'HYDROMETCONVERT',
-        'HYDROMETSTATIONS',
-        'HYDROMETGRID',
-        'OUTFILENAME',
-        'OUTHYDROFILENAME',
-    ]
-)
-salas_input_only = (
-    'salas.in', tRIBSInput.FilesMode.INPUT_ONLY, [
-        'WEATHERTABLENAME',
-        'BEDROCKFILE',
-        'GWATERFILE',
-        'SOILTABLENAME',
-        'SOILMAPNAME',
-        'RAINFILE',
-        'LANDTABLENAME',
-        'LANDMAPNAME',
-        'HYDRONODELIST',
-        'OUTLETNODELIST',
-        'NODEOUTPUTLIST',
-        'POINTFILENAME',
-        'INPUTDATAFILE',
-        'HYDROMETBASENAME',
-        'GAUGESTATIONS',
-        'HYDROMETCONVERT',
-        'HYDROMETSTATIONS',
-        'HYDROMETGRID',
-    ]
-)
-salas_output_only = ('salas.in', tRIBSInput.FilesMode.OUTPUT_ONLY, [
-    'OUTFILENAME',
-    'OUTHYDROFILENAME',
+def test_to_input_file_never_writes_the_word_none(tmp_path):
+    # Every file card given as the word None, by each way a value gets into the model
+    file_cards = _file_cards(tRIBSInput())
+    from_file = tRIBSInput.from_flat_dict({card: 'None' for card in file_cards} | {'RESTARTINTRVL': 'None'}, 'a.in')
+    by_set_value = tRIBSInput()
+    for card in file_cards:
+        by_set_value.set_value(card, 'None')
+    from_json = tRIBSInput(modes={'parallel': {'GRAPHFILE': {'path': 'None'}}, 'restart': {'RESTARTFILE': 'None'}})
+
+    for tribs_input in (from_file, by_set_value, from_json, tRIBSInput()):
+        text = tribs_input.to_input_file(tmp_path / 'written.in').read_text()
+        assert 'None' not in [line.strip() for line in text.splitlines() if not line.startswith('#')]
+
+
+def test_the_word_none_on_a_card_that_needs_a_value_gives_its_default():
+    tribs_input = tRIBSInput.from_flat_dict({'RUNTIME': 'None', 'OPTSNOW': 'None'}, 'model.in')
+
+    assert tribs_input.run_parameters.time_variables.RUNTIME == tRIBSInput().run_parameters.time_variables.RUNTIME
+    assert tribs_input.run_options.OPTSNOW == tRIBSInput().run_options.OPTSNOW
+
+
+@pytest.mark.parametrize('card,value,written', [
+    ('PARALLELMODE', 0, '0'), ('GRAPHOPTION', '2', '2'), ('RUNTIME', '48', '48.0'),
+    ('GRAPHFILE', 'Output/model.reach', 'Output/model.reach'),
+    ('OUTFILENAME', 'Output/voronoi/model', 'Output/voronoi/model'),
 ])
-smallbasin_all_files = (
-    'smallbasin.in', tRIBSInput.FilesMode.ALL_FILES, [
-        'BEDROCKFILE',
-        'GWATERFILE',
-        'SOILTABLENAME',
-        'SOILMAPNAME',
-        'RAINFILE',
-        'LANDTABLENAME',
-        'LANDMAPNAME',
-        'HYDRONODELIST',
-        'OUTLETNODELIST',
-        'NODEOUTPUTLIST',
-        'POINTFILENAME',
-        'INPUTDATAFILE',
-        'ARCINFOFILENAME',
-        'HYDROMETSTATIONS',
-        'HYDROMETBASENAME',
-        'OUTFILENAME',
-        'OUTHYDROFILENAME',
-    ]
-)
-smallbasin_input_only = (
-    'smallbasin.in', tRIBSInput.FilesMode.INPUT_ONLY, [
-        'BEDROCKFILE',
-        'GWATERFILE',
-        'SOILTABLENAME',
-        'SOILMAPNAME',
-        'RAINFILE',
-        'LANDTABLENAME',
-        'LANDMAPNAME',
-        'HYDRONODELIST',
-        'OUTLETNODELIST',
-        'NODEOUTPUTLIST',
-        'POINTFILENAME',
-        'INPUTDATAFILE',
-        'ARCINFOFILENAME',
-        'HYDROMETSTATIONS',
-        'HYDROMETBASENAME',
-    ]
-)
-smallbasin_output_only = ('smallbasin.in', tRIBSInput.FilesMode.OUTPUT_ONLY, [
-    'OUTFILENAME',
-    'OUTHYDROFILENAME',
-])
+def test_set_value_takes_the_raw_value_a_file_has(card, value, written, tmp_path):
+    tribs_input = tRIBSInput()
+
+    tribs_input.set_value(card, value)
+
+    assert _written_cards(tribs_input, tmp_path)[card] == written
 
 
-@pytest.mark.parametrize(
-    "input_file,files_mode,expected_cards", [
-        salas_all_files, salas_input_only, salas_output_only, smallbasin_all_files, smallbasin_input_only,
-        smallbasin_output_only
-    ]
-)
-def test_tRIBSInput_files_with_mode(input_file, files_mode, expected_cards, input_files_dir):
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-    cards = []
-    for card, field in t.files(mode=files_mode):
-        assert isinstance(field, (FileDatabasePath, FileDatabasePathCollection))
-        cards.append(card)
-    assert cards == unordered(expected_cards)
-
-
-@pytest.mark.parametrize(
-    "input_file,expected_fixture", [
-        ('salas.in', 'salas_raw_paths_copy_update'),
-        ('smallbasin.in', 'smallbasin_raw_paths_copy_update'),
-    ]
-)
-def test_tRIBSInput_copy_update(request, input_file, expected_fixture, input_files_dir):
-    expected = request.getfixturevalue(expected_fixture)
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-    update_dict = {
-        'GRAPHOPTION': 1,
-        'STDUR': 0.1,
-        'RAININTRVL': 2.0,
-        'STARTDATE': '2020-04-01 00:00:00',
-    }
-    u = t.copy_update(update_dict)
-    assert u is not t
-    p = u.model_dump()
-    assert p == expected
-
-
-def test_tRIBSInput_set_value(input_files_dir):
-    in_file_path = input_files_dir / 'salas.in'
-    t = tRIBSInput.from_input_file(in_file_path)
-    assert t.files_and_pathnames.mesh_generation.INPUTDATAFILE.path == 'Output/voronoi/salas'
-    t.set_value('INPUTDATAFILE', FileDatabasePath(path='foo/bar'))
-    assert t.files_and_pathnames.mesh_generation.INPUTDATAFILE.path == 'foo/bar'
-
-    assert t.run_options.OPTMESHINPUT == OptMeshInput.points
-    t.set_value('OPTMESHINPUT', OptMeshInput.tMesh)
-    assert t.run_options.OPTMESHINPUT == OptMeshInput.tMesh
-    t.set_value('OPTMESHINPUT', 3)
-    assert t.run_options.OPTMESHINPUT == OptMeshInput.arcGridRandom
-
-
-@pytest.mark.parametrize("input_file", [
-    'salas.in',
-    'smallbasin.in',
-])
-def test_tRIBSInput_files_update(input_file, input_files_dir):
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    # Update values of field in loop
-    for _, field in t.files():
-        if isinstance(field, FileDatabasePath):
-            field.file_collection_paths = ['foo']
-        else:
-            field.file_database_paths = ['foo']
-
-    # Verify changes were persisted in model
-    assert t.files_and_pathnames.mesh_generation.POINTFILENAME.file_collection_paths == ['foo']
-    assert t.files_and_pathnames.output_data.OUTFILENAME.file_database_paths == ['foo']
-
-    for _, field in t.files():
-        if isinstance(field, FileDatabasePath):
-            assert field.file_collection_paths == ['foo']
-        else:
-            assert field.file_database_paths == ['foo']
-
-
-@pytest.mark.parametrize(
-    "input_file,card,expected_value", [
-        (
-            'salas.in', 'INPUTDATAFILE',
-            FileDatabasePath(
-                resource_id=None, file_collection_id=None, file_collection_paths=[], path='Output/voronoi/salas'
-            )
-        ),
-        ('salas.in', 'OUTHYDROFILENAME', FileDatabasePathCollection(file_database_paths=[], path='Output/hyd/salas')),
-        ('salas.in', 'DEPTHTOBEDROCK', 5.0),
-        ('salas.in', 'OPTMESHINPUT', OptMeshInput.points),
-        ('salas.in', 'ARCINFOFILENAME', None),
-        ('salas.in', 'DOESNOTEXIST', None),
-        ('smallbasin.in', 'STARTDATE', datetime.datetime(1996, 9, 24, 0, 0)),
-        (
-            'smallbasin.in', 'ARCINFOFILENAME',
-            FileDatabasePath(
-                resource_id=None, file_collection_id=None, file_collection_paths=[], path='Input/ArcFiles/smallbasin'
-            )
-        ),
-        ('smallbasin.in', 'OPTINTERCEPT', OptIntercept.canopyWaterBalance),
-        ('smallbasin.in', 'INPUTTIME', 0),
-        ('smallbasin.in', 'CHANNELWIDTHFILE', None),
-        ('smallbasin.in', 'DOESNOTEXIST', None),
-    ]
-)
-def test_tRIBSInput_get_value(input_file, card, expected_value, input_files_dir):
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    ret = t.get_value(card)
-
-    assert ret == expected_value
-
-
-@pytest.mark.parametrize(
-    "input_file,card", [
-        ('salas.in', 'ARCINFOFILENAME'),
-        ('salas.in', 'DOESNOTEXIST'),
-        ('smallbasin.in', 'CHANNELWIDTHFILE'),
-        ('smallbasin.in', 'DOESNOTEXIST'),
-    ]
-)
-def test_tRIBSInput_get_value_custom_default(input_file, card, input_files_dir):
-    in_file_path = input_files_dir / input_file
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    ret = t.get_value(card, default='foo')
-
-    assert ret == 'foo'
-
-
-@pytest.mark.parametrize(("card,expected_extensions"), [
-    ('INPUTDATAFILE', ['.edges', '.nodes', '.points', '.tri', '.z', '_area', '_reach', '.reach', '_voi', '_width']),
-    ('RAINFILE', ['txt']),
-])
-def test_tRIBSInput_get_expected_file_extensions(card, expected_extensions, input_files_dir):
-    in_file_path = input_files_dir / 'salas.in'
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    ret = t.get_expected_file_extensions(card)
-
-    assert ret == unordered(expected_extensions)
-
-
-def test_tRIBSInput_get_expected_file_extensions_invalid_card(input_files_dir):
-    in_file_path = input_files_dir / 'salas.in'
-    t = tRIBSInput.from_input_file(in_file_path)
-
+def test_set_value_refuses_an_option_value_tribs_6_does_not_have():
     with pytest.raises(ValueError):
-        t.get_expected_file_extensions('DOESNOTEXIST')
-
-    with pytest.raises(ValueError):
-        t.get_expected_file_extensions('STARTDATE')  # not a file card
+        tRIBSInput().set_value('RAINSOURCE', 3)
 
 
-@pytest.mark.parametrize(("input_file,card,relative_paths"), [
-    (
-        'salas/salas.in', 'INPUTDATAFILE', [
-            'Output/voronoi/salas.edges', 'Output/voronoi/salas.nodes', 'Output/voronoi/salas.tri',
-            'Output/voronoi/salas.z', 'Output/voronoi/salas_area', 'Output/voronoi/salas_reach',
-            'Output/voronoi/salas_voi', 'Output/voronoi/salas_width'
-        ]
-    ),
-    ('salas/salas.in', 'RAINFILE', ['Rain/p0630200417.txt', 'Rain/p0531200418.txt']),
-    ('salas_issues/salas_issues.in', 'RAINFILE', []),
-    (
-        'salas_issues/salas_issues.in', 'FORECASTFILE',
-        ['Forecast/Nested', 'Forecast/forecast.fake', 'Forecast/Nested/nested_forecast.fake']
-    ),
+def test_files_filters_by_input_and_output():
+    tribs_input = tRIBSInput()
+    tribs_input.set_value('POINTFILENAME', 'Input/mesh.points')
+    tribs_input.set_value('OUTFILENAME', 'Output/voronoi/model')
+    modes = tRIBSInput.FilesMode
+
+    assert [card for card, _ in tribs_input.files(mode=modes.INPUT_ONLY)] == ['POINTFILENAME']
+    assert [card for card, _ in tribs_input.files(mode=modes.OUTPUT_ONLY)] == ['OUTFILENAME']
+    assert [card for card, _ in tribs_input.files()] == ['POINTFILENAME', 'OUTFILENAME']
+
+
+@pytest.mark.parametrize('card', ['SNOWFILENAME', 'RSPARAMFILE', 'DYNVARFILE'])
+def test_a_module_file_card_is_left_out_until_it_has_a_file(card, tmp_path):
+    tribs_input = tRIBSInput()
+    assert card not in _written_cards(tribs_input, tmp_path)
+
+    tribs_input.set_value(card, FileDatabasePath(path=f'Input/{card.lower()}.txt'))
+
+    assert _written_cards(tribs_input, tmp_path)[card] == f'Input/{card.lower()}.txt'
+
+
+@pytest.mark.parametrize('card,value', [
+    ('UTCOFFSET', -7.0), ('CENTROIDLAT', 34.6), ('CENTROIDLONG', -111.5), ('NUMPARTITIONS', 3),
 ])
-def test_tRIBSInput_expand_paths(input_file, card, relative_paths, files_dir):
-    in_file_path = files_dir / 'models' / input_file
-    model_root = in_file_path.parent
-    t = tRIBSInput.from_input_file(in_file_path)
-    ret = t.expand_paths(card, model_root)
+def test_an_optional_number_card_is_left_out_until_it_has_a_value(card, value, tmp_path):
+    tribs_input = tRIBSInput()
+    assert card not in _written_cards(tribs_input, tmp_path)
 
-    expected_paths = [model_root / r for r in relative_paths]
-    assert ret == unordered(expected_paths)
+    tribs_input.set_value(card, value)
 
-
-def test_tRIBSInput_expand_paths_keeps_the_points_and_reach_files_with_the_tin(files_dir, tmp_path):
-    # An uploaded mesh: run_metis needs the .points file, and the .reach file gives the TIN's reach count.
-    t = tRIBSInput.from_input_file(files_dir / 'models' / 'salas' / 'salas.in')
-    mesh_dir = tmp_path / 'Output' / 'voronoi'
-    mesh_dir.mkdir(parents=True)
-    names = ['salas.edges', 'salas.nodes', 'salas.points', 'salas.tri', 'salas.z', 'salas_flow_3nodes.reach']
-    for name in names:
-        (mesh_dir / name).write_text('')
-
-    ret = t.expand_paths('INPUTDATAFILE', tmp_path)
-
-    assert ret == unordered([mesh_dir / name for name in names])
+    assert _written_cards(tribs_input, tmp_path)[card] == str(value)
 
 
-def test_tRIBSInput_expand_paths_invalid_card(files_dir):
-    in_file_path = files_dir / 'models' / 'salas' / 'salas.in'
-    model_root = in_file_path.parent
-    t = tRIBSInput.from_input_file(in_file_path)
+def test_an_empty_file_card_is_written_with_a_blank_value(tmp_path):
+    text = tRIBSInput().to_input_file(tmp_path / 'default.in').read_text()
 
-    with pytest.raises(ValueError):
-        t.expand_paths('DOESNOTEXIST', model_root)
-
-    with pytest.raises(ValueError):
-        t.expand_paths('STARTDATE', model_root)  # not a file card
+    lines = text.splitlines()
+    graphfile = next(i for i, line in enumerate(lines) if line.startswith('GRAPHFILE:'))
+    assert lines[graphfile + 1] == ''
 
 
-@pytest.mark.parametrize(("input_file,card,expected_warning_msg"), [
-    ('salas_issues/salas_issues.in', 'HYDROMETGRID', 'is a directory'),
-    ('salas_issues/salas_issues.in', 'BEDROCKFILE', 'it does not exist'),
-    ('salas_issues/salas_issues.in', 'LANDMAPNAME', 'expects a file with one of the following extensions: .lan'),
+def test_to_input_file_writes_the_start_date_with_minutes(tmp_path):
+    tribs_input = tRIBSInput()
+    tribs_input.set_value('STARTDATE', datetime.datetime(2020, 3, 4, 5, 30))
+
+    assert _written_cards(tribs_input, tmp_path)['STARTDATE'] == '03/04/2020/05/30'
+
+
+def test_channel_width_is_written_before_the_cards_that_start_with_its_name(tmp_path):
+    # tRIBS finds a card by the start of the line, so CHANNELWIDTH must come before CHANNELWIDTHCOEFF and the like
+    text = tRIBSInput().to_input_file(tmp_path / 'default.in').read_text()
+
+    cards = [line.split(':')[0] for line in text.splitlines() if line[:1].isupper() and ':' in line]
+    for card in cards:
+        longer = [other for other in cards if other != card and other.startswith(card)]
+        assert all(cards.index(card) < cards.index(other) for other in longer), card
+
+
+def test_set_value_sets_a_card_the_input_file_did_not_have(v6_dir):
+    tribs_input = tRIBSInput.from_flat_dict({'RUNTIME': '12'}, 'model.in')
+    assert tribs_input.get_value('CENTROIDLAT') is None
+
+    returned = tribs_input.set_value('CENTROIDLAT', 34.6)
+
+    assert returned is tribs_input
+    assert tribs_input.get_value('CENTROIDLAT') == 34.6
+
+
+def test_set_value_makes_a_file_card_show_up_in_files():
+    tribs_input = tRIBSInput()
+    assert list(tribs_input.files()) == []
+
+    tribs_input.set_value('POINTFILENAME', FileDatabasePath(path='Input/mesh.points'))
+
+    assert [(card, value.path) for card, value in tribs_input.files()] == [('POINTFILENAME', 'Input/mesh.points')]
+
+
+def test_set_value_of_a_card_tribs_6_does_not_have_is_an_error():
+    with pytest.raises(KeyError, match='OUTHYDROFILENAME'):
+        tRIBSInput().set_value('OUTHYDROFILENAME', 'Output/hyd/model')
+
+
+def test_get_value_gives_the_default_for_a_card_that_was_not_given():
+    tribs_input = tRIBSInput.from_flat_dict({'RUNTIME': '12'}, 'model.in')
+
+    assert tribs_input.get_value('RUNTIME') == 12
+    assert tribs_input.get_value('TIMESTEP', 'not given') == 'not given'
+    assert tribs_input.get_value('OUTHYDROFILENAME', 'no such card') == 'no such card'
+
+
+def test_setting_a_value_on_one_model_leaves_another_untouched():
+    first, second = tRIBSInput(), tRIBSInput()
+
+    first.set_value('UTCOFFSET', -7.0)
+
+    assert second.run_parameters.meteorological_variables.UTCOFFSET is None
+
+
+def test_copy_update_changes_the_given_cards_and_keeps_the_rest(v6_dir):
+    tribs_input = tRIBSInput.from_input_file(v6_dir / 'salas_snow.in')
+
+    updated = tribs_input.copy_update({'run_parameters': {'time_variables': {'RUNTIME': 48}}})
+
+    assert updated.run_parameters.time_variables.RUNTIME == 48
+    assert updated.run_parameters.time_variables.TIMESTEP == tribs_input.run_parameters.time_variables.TIMESTEP
+    assert updated.files_and_pathnames.mesh_generation.POINTFILENAME.path == 'Input/salas.points'
+    assert tribs_input.run_parameters.time_variables.RUNTIME == 240
+
+
+def test_the_defaults_are_valid_tribs_6_option_values():
+    run_options = tRIBSInput().run_options
+
+    assert run_options.RAINSOURCE == options.OptRainSource.rainGauges == 2
+    assert run_options.OPTINTERCEPT == options.OptIntercept.canopyWaterBalance == 1
+
+
+@pytest.mark.parametrize('card,valid', [
+    ('OPTMESHINPUT', [1, 2]), ('RAINSOURCE', [1, 2]), ('OPTEVAPOTRANS', [0, 1, 2]), ('OPTINTERCEPT', [0, 1]),
+    ('OPTLANDUSE', [0, 1, 2]), ('OPTPERCOLATION', [0, 1, 2]), ('PARALLELMODE', [0, 1, 2]), ('GRAPHOPTION', [0, 1, 2]),
 ])
-def test_tRIBSInput_warnings(input_file, card, expected_warning_msg, files_dir):
-    in_file_path = files_dir / 'models' / input_file
-    model_root = in_file_path.parent
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    with pytest.warns(UserWarning) as record:
-        ret = t.expand_paths(card, model_root)
-        assert len(record) == 1
-        wrn_msg = record[0].message.args[0]
-        assert card in wrn_msg
-        assert expected_warning_msg in wrn_msg
-
-    assert ret == []
-
-
-@pytest.mark.parametrize(("input_file,card,relative_paths"), [
-    ('salas_issues/salas_issues.in', 'BEDROCKFILE', ['Input/salas.brd']),
-])
-def test_tRIBSInput_with_dne_files(input_file, card, relative_paths, files_dir):
-    in_file_path = files_dir / 'models' / input_file
-    model_root = in_file_path.parent
-    t = tRIBSInput.from_input_file(in_file_path)
-
-    ret = t.expand_paths(card, model_root, only_existing=False)
-
-    expected_paths = [model_root / r for r in relative_paths]
-    assert ret == expected_paths
-
-
-def test_FileDatabasePath():
-    fdp = FileDatabasePath(
-        resource_id='a73ce902-e443-4050-a06e-a89db54afd44',
-        file_collection_id='bd470ab6-b5f3-4d9a-b6b1-84a1979a6502',
-        file_collection_paths=['foo', 'bar'],
-        path='baz'
-    )
-
-    assert str(fdp.resource_id) == 'a73ce902-e443-4050-a06e-a89db54afd44'
-    assert str(fdp.file_collection_id) == 'bd470ab6-b5f3-4d9a-b6b1-84a1979a6502'
-    assert fdp.file_collection_paths == ['foo', 'bar']
-    assert fdp.path == 'baz'
-
-
-def test_FileDatabasePath_no_args():
-    fdp = FileDatabasePath()
-
-    assert fdp.resource_id is None
-    assert fdp.file_collection_id is None
-    assert fdp.file_collection_paths == []
-    assert fdp.path == ''
-
-
-def test_FileDatabasePath_str():
-    class Foo(BaseModel):
-        fdp: FileDatabasePath = FileDatabasePath()
-
-    foo = Foo(fdp='foo/baz.bar')
-
-    assert foo.fdp.resource_id is None
-    assert foo.fdp.file_collection_id is None
-    assert foo.fdp.file_collection_paths == []
-    assert foo.fdp.path == 'foo/baz.bar'
-
-
-def test_FileDatabasePath_dict():
-    class Foo(BaseModel):
-        fdp: FileDatabasePath = FileDatabasePath()
-
-    foo = Foo(
-        fdp={
-            'resource_id': 'a73ce902-e443-4050-a06e-a89db54afd44',
-            'file_collection_id': 'bd470ab6-b5f3-4d9a-b6b1-84a1979a6502',
-            'file_collection_paths': ['foo', 'bar'],
-            'path': 'baz'
-        }
-    )
-
-    assert str(foo.fdp.resource_id) == 'a73ce902-e443-4050-a06e-a89db54afd44'
-    assert str(foo.fdp.file_collection_id) == 'bd470ab6-b5f3-4d9a-b6b1-84a1979a6502'
-    assert foo.fdp.file_collection_paths == ['foo', 'bar']
-    assert foo.fdp.path == 'baz'
-
-
-def test_FileDatabasePath_dict_empty_str_ids():
-    class Foo(BaseModel):
-        fdp: FileDatabasePath = FileDatabasePath()
-
-    foo = Foo(fdp={
-        'resource_id': '',
-        'file_collection_id': '',
-    })
-
-    assert foo.fdp.resource_id is None
-    assert foo.fdp.file_collection_id is None
-    assert foo.fdp.file_collection_paths == []
-    assert foo.fdp.path == ''
-
-
-def test_FileDatabasePath_error():
-    class Foo(BaseModel):
-        fdp: FileDatabasePath = FileDatabasePath()
-
-    with pytest.raises(TypeError) as exc_info:
-        Foo(fdp=1)  # not a dict or str
-
-    assert exc_info.value.args[0] == 'Expected str or dict, got "int" instead.'
-
-
-def test_FileDatabasePathCollection_str():
-    class Foo(BaseModel):
-        fdpc: FileDatabasePathCollection = FileDatabasePathCollection()
-
-    foo = Foo(fdpc='foo/baz.bar')
-
-    assert foo.fdpc.file_database_paths == []
-    assert foo.fdpc.path == 'foo/baz.bar'
-
-
-def test_FileDatabasePathCollection_dict():
-    class Foo(BaseModel):
-        fdpc: FileDatabasePathCollection = FileDatabasePathCollection()
-
-    foo = Foo(
-        fdpc={
-            'file_database_paths': [{
-                'resource_id': 'a73ce902-e443-4050-a06e-a89db54afd44',
-                'file_collection_id': 'bd470ab6-b5f3-4d9a-b6b1-84a1979a6502',
-                'file_collection_paths': ['foo', 'bar'],
-                'path': 'goo'
-            }],
-            'path': 'baz'
-        }
-    )
-
-    assert foo.fdpc.file_database_paths == [
-        FileDatabasePath(
-            resource_id='a73ce902-e443-4050-a06e-a89db54afd44',
-            file_collection_id='bd470ab6-b5f3-4d9a-b6b1-84a1979a6502',
-            file_collection_paths=['foo', 'bar'],
-            path='goo'
-        )
-    ]
-    assert foo.fdpc.path == 'baz'
-
-
-def test_FileDatabasePathCollection_error():
-    class Foo(BaseModel):
-        fdpc: FileDatabasePathCollection = FileDatabasePathCollection()
-
-    with pytest.raises(TypeError) as exc_info:
-        Foo(fdpc=1)  # not a dict or str
-
-    assert exc_info.value.args[0] == 'Expected str or dict, got "int" instead.'
+def test_an_option_card_takes_the_tribs_6_values_and_no_other(card, valid):
+    for value in valid:
+        assert tRIBSInput.from_flat_dict({card: str(value)}, 'model.in').get_value(card) == value
+    for value in (min(valid) - 1, max(valid) + 1):
+        with pytest.raises(ValueError):
+            tRIBSInput.from_flat_dict({card: str(value)}, 'model.in')

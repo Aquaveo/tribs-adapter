@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 
-from tribs_adapter.io import tRIBSInput
+from tribs_adapter.io.legacy import tRIBSInput
 
 
 class InputFileAttrMixin:
