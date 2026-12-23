@@ -15,7 +15,6 @@ import numpy as np
 import os
 import rasterio
 from rasterio import shutil as rio_shutil
-import pandas as pd
 from pyproj import Transformer
 import re
 import requests
@@ -29,6 +28,9 @@ from tethysext.atcore.services.resource_spatial_manager import ResourceSpatialMa
 
 from tribs_adapter.common.dataset_types import DatasetTypes, CompoundDatasetTypes, \
     GltfOutputDatasetTypes, SdfDatasetTypes, WMSDatasetTypes, NoEnvStrDatasetTypes
+from tribs_adapter.io.description_files import (
+    find_data_files, read_grid_variables, read_station_data, read_stations
+)
 from tribs_adapter.common.czml_converters import get_extents, get_nodes, generate_czml_for_sdf_station, \
     point_entity, polygon_entity, reproject, write_geometry_czml, write_value_layer
 from tribs_adapter.common.node_timeseries import BASIN_TIME_COLUMN, NODE_ID_COLUMN, NODE_TIME_COLUMN, OUTLET, \
@@ -1283,73 +1285,39 @@ class TribsSpatialManager(ResourceSpatialManager):
                     raise ValueError('No SDF file found in dataset file collection.')
                 sdf_file = sdf_files[0]
 
-                # Read the sdf file. First line has 2 fields, number of stations, and number of params
-                stations = []
-                with open(sdf_file, 'r') as f:
-                    num_stations, num_params = f.readline().split()
-                    num_stations = int(num_stations)
-                    num_params = int(num_params)
-                    for _ in range(num_stations):
-                        # Station name, lat, lon, and elevation
-                        station_params = f.readline().split()
-                        if len(station_params) != num_params:
-                            raise ValueError('Invalid SDF file format.')
-                        mdf_file = os.path.basename(station_params[1])
-                        lat = None
-                        long = None
-                        if len(station_params) == 10:
-                            lat = station_params[3]
-                            long = station_params[5]
-                        else:
-                            lat = station_params[2]
-                            long = station_params[3]
-                        stations.append((station_params[0], mdf_file, lat, long, station_params[-3]))
-                if len(stations) != num_stations:
-                    raise ValueError('Invalid SDF file format.')
-
-                czml_path = os.path.join(tempdir, 'czml')
+                collection_path = dataset.file_collection_client.path
                 nodes = []
-                for station in stations:
-                    station_file = os.path.join(dataset.file_collection_client.path, station[1])
-                    df = None
-                    with open(station_file, 'r') as f:
-                        # Read the file into a df using the first line has headers
-                        df = pd.read_csv(f, header=0, sep=r'\s+')
-                    if df is None or df.empty:
-                        raise ValueError('Could not read the station file.')
+                for station in read_stations(sdf_file):
+                    station_files = find_data_files(collection_path, station.data_file)
+                    if not station_files:
+                        raise ValueError(f'The data file of station {station.id}, "{station.data_file}", is missing.')
+                    df = read_station_data(station_files[0])
+                    if len(df) < 2:
+                        raise ValueError(f'The data file of station {station.id} has fewer than two rows.')
 
-                    # Get the list of headers except the first four
+                    # The first four columns are the time
                     variables = df.columns[4:]
-
-                    # Get first item from dataframe
-                    ts1 = df.iloc[0]
-                    ts2 = df.iloc[1]
-
-                    # Get Date from Y M D H from ts1 and ts2
-                    ts1_dt = datetime.datetime(int(ts1['Y']), int(ts1['M']), int(ts1['D']), int(ts1['H']))
-                    ts2_dt = datetime.datetime(int(ts2['Y']), int(ts2['M']), int(ts2['D']), int(ts2['H']))
-
-                    # calculate interval between ts1 and ts2 in hours
-                    interval = (ts2_dt - ts1_dt).seconds / 3600
-
-                    start_date = ts1_dt
-                    output_interval = interval
+                    first, second = (
+                        datetime.datetime(*(int(row[column]) for column in ('Y', 'M', 'D', 'H')))
+                        for _, row in df.iloc[:2].iterrows()
+                    )
+                    interval = (second - first).total_seconds() / 3600  # hours
 
                     generate_czml_for_sdf_station(
-                        start_date,
-                        station[4],
-                        output_interval,
+                        first,
+                        len(df) * interval,
+                        interval,
                         czml_path,
-                        lat=station[2],
-                        long=station[3],
-                        id=station[0],
-                        station_file=station_file,
+                        lat=station.northing,
+                        long=station.easting,
+                        id=station.id,
+                        station_file=str(station_files[0]),
                         variables=variables,
                         data=df,
                         srid=srid
                     )
 
-                    nodes.extend(reproject(np.array([n[:3] for n in [(station[3], station[2], 0.0)]]), srid))
+                    nodes.extend(reproject(np.array([[station.easting, station.northing, 0.0]]), srid))
                 # calculate the center of a list of points
                 origin = [sum([n[0] for n in nodes]) / len(nodes), sum([n[1] for n in nodes]) / len(nodes)]
                 extent = get_extents(nodes, flat=True)
@@ -1439,31 +1407,13 @@ class TribsSpatialManager(ResourceSpatialManager):
         if len(gdf_files) == 0:
             raise ValueError('No GDF file found in dataset file collection.')
         gdf_file = gdf_files[0]
-        param_count = 0
-        params = []
         layers = []
         env_strs = {}
-        with open(gdf_file, 'r') as f:
-            # First line param count
-            param_count = int(f.readline())
-            # Second line lat, lon, gmt
-            _ = f.readline()
-            # rest of the lines are param, path, ext
-            for _ in range(param_count):
-                param, path, ext = f.readline().split()
-                params.append((param, path, ext))
 
         # create ascii raster layer for each param
         all_files = []
-        for param, rpath, ext in params:
-            if rpath == 'NO_DATA':
-                continue
-
-            # glob files ending in ext
-            if rpath.startswith("../"):
-                rpath = rpath.split('/', 2)[2]
-            raster_path = os.path.join(fc.path, rpath)
-            files = glob.glob(f'{raster_path}*.{ext}')
+        for param, base_path, ext in read_grid_variables(gdf_file):
+            files = [str(f) for f in find_data_files(fc.path, base_path, ext)]
             if len(files) == 0:
                 # No layer is made for it, so its name is not listed either
                 log.warning(f'Expected file for param "{param}", but it could not be found in dataset file collection.')

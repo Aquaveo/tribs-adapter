@@ -10,12 +10,13 @@ import pytz
 import timezonefinder
 
 
-def get_gmt_offset(lat, long):
+def get_gmt_offset(lat, long, when=None):
     """Gets the GMT offset for a given latitude and longitude.
 
     Args:
         lat (float): Lattitude.
         long (float): Longitude
+        when (datetime): The local time to get the offset at, which differs in daylight saving time. Defaults to now.
 
     Returns:
         gmt (float): The GMT offset in hours.
@@ -23,7 +24,7 @@ def get_gmt_offset(lat, long):
     tf = timezonefinder.TimezoneFinder()
     timezone_str = tf.certain_timezone_at(lat=lat, lng=long)
     timezone = pytz.timezone(timezone_str)
-    dt = datetime.now(timezone)
+    dt = datetime.now(timezone) if when is None else timezone.localize(when)
     return dt.utcoffset().total_seconds() / 3600
 
 

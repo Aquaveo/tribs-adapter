@@ -1,6 +1,7 @@
 """Scenarios and realizations of tRIBS 6 models, and how they live beside the ones stored for tRIBS 5.x."""
 import shutil
 import warnings
+from types import SimpleNamespace
 
 import pytest
 
@@ -154,6 +155,20 @@ def test_linking_a_dataset_to_a_card_tribs_6_added_sets_the_card_and_its_path(
     assert linked.resource_id == dataset_with_files.id
     assert linked.path == f'Input/{first_file.split("/")[-1]}'
     assert scenario.tribs_version == 6
+
+
+@pytest.mark.parametrize('card,files,path', [
+    ('DEMFILE', ['dem.asc'], 'Input/dem.asc'), ('CHANNELWIDTHFILE', ['width.txt'], 'Input/width.txt'),
+    ('RESDATA', ['res.eds'], 'Input/res.eds'), ('GRAPHFILE', ['mesh.reach'], 'Input/mesh.reach'),
+    ('RESTARTDIR', ['restart.0'], 'Restart'), ('RESTARTFILE', ['restart.0'], 'Restart/restart.0'),
+    ('RAINFILE', ['rain0531200418.txt'], 'Rain/rain'),
+    ('RAINFILE', ['p0531200418.txt.aux.xml', 'p0531200418.txt'], 'Rain/p'),
+    ('HYDROMETGRID', ['TA0101202000.asc', 'weather.gdf'], 'Weather/weather.gdf'),
+])
+def test_the_path_of_a_linked_dataset(card, files, path, minimal_scenario):
+    dataset = SimpleNamespace(file_collection_client=SimpleNamespace(files=files))
+
+    assert minimal_scenario.validate_link_dataset_path(dataset, card) == path
 
 
 def test_linking_a_dataset_to_a_card_tribs_6_does_not_have_links_nothing(

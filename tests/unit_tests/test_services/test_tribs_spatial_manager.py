@@ -844,6 +844,51 @@ def test_create_layers_for_gdf_file_dataset_refuses_a_grid_file_with_none_of_its
         tsm._create_layers_for_gdf_file_dataset(dataset, 26913)
 
 
+def test_create_layers_for_gdf_file_dataset_reads_a_tribs_6_file(tsm, tmp_path, monkeypatch):
+    """The paths in the file are from the model's folder; the dataset holds the files from the file's own folder."""
+    (tmp_path / 'landcover.gdf').write_text(
+        'Variable,BasePath,FileExtension\nLA,Input/landcover/LA,asc\nTF,NO_DATA,NO_DATA\n'
+    )
+    (tmp_path / 'LA0101202000.asc').write_text('')
+    dataset = mock.MagicMock()
+    dataset.file_collection_client.path = str(tmp_path)
+    monkeypatch.setattr(tsm, 'create_raster_ascii_layer', mock.MagicMock())
+    extent_and_range = ([0, 0, 1, 1], [0, 1, -9999])
+    monkeypatch.setattr(TribsSpatialManager, 'get_data_for_files', mock.MagicMock(return_value=extent_and_range))
+
+    _, _, env_strs = tsm._create_layers_for_gdf_file_dataset(dataset, 26913)
+
+    assert list(env_strs) == ['LA']
+    assert tsm.create_raster_ascii_layer.call_args.args[2] == str(tmp_path / 'LA0101202000.asc')
+
+
+# --- station (.sdf) layers ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('sdf,mdf', [
+    ('ID,DataFile,Northing,Easting,Elevation\n1,Weather/met.mdf,3803086.73,344471.39,1569\n',
+     'Year,Month,Day,Hour,PA_mb,US_m/s\n2004,6,1,0,1013,4\n2004,6,1,1,1012,3\n'),
+    ('1 10\n1 Weather/met.mdf 34.35922 3803086.73 106.69112 344471.39 -6 2 6 1569\n',
+     'Y M D H PA US\n2004 6 1 0 1013 4\n2004 6 1 1 1012 3\n'),
+], ids=['tribs-6', 'tribs-5'])
+def test_station_layers_are_the_same_for_both_formats(sdf, mdf, tsm, tmp_path):
+    (tmp_path / 'stations.sdf').write_text(sdf)
+    (tmp_path / 'met.mdf').write_text(mdf)
+    dataset = _output_dataset(tmp_path, dataset_type=DatasetTypes.TRIBS_SDF_HYDROMET_STATION, linked=False)
+
+    meta = tsm.create_tribs_czml_layer(dataset, mock.MagicMock(), ['stations.sdf', 'met.mdf'], 26913)
+
+    assert meta['origin'] == pytest.approx([-106.691, 34.357], abs=1e-3)
+    assert sorted(p.name for p in (tmp_path / 'added').iterdir()) == ['met_PA.czml', 'met_US.czml']
+
+
+def test_station_layers_need_the_data_file_of_every_station(tsm, tmp_path):
+    (tmp_path / 'stations.sdf').write_text('ID,DataFile,Northing,Easting,Elevation\n7,Weather/gone.mdf,1,2,3\n')
+    dataset = _output_dataset(tmp_path, dataset_type=DatasetTypes.TRIBS_SDF_HYDROMET_STATION, linked=False)
+
+    with pytest.raises(ValueError, match='The data file of station 7, "Weather/gone.mdf", is missing'):
+        tsm.create_tribs_czml_layer(dataset, mock.MagicMock(), ['stations.sdf'], 26913)
+
+
 # --- raster datasets: data files among GDAL's sidecars ----------------------------------------------------------------
 # GDAL writes <raster>.aux.xml beside a raster it computes statistics for, which visualizing one does, so a raster
 # dataset that has been visualized once has a sidecar in its file collection. Regenerating its visualization must
