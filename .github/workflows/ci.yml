@@ -89,4 +89,6 @@ jobs:
         run: pip install --upgrade git+https://github.com/Aquaveo/tethysext-atcore.git@master
 
       - name: Run pytest
-        run: pdm run test
+        # conda's PROJ activation sets PROJ_NETWORK=ON, so PROJ downloads datum grids. When a download fails every
+        # coordinate conversion gives inf. Set here, not in env: the activation overwrites it when the shell starts.
+        run: PROJ_NETWORK=OFF pdm run test
