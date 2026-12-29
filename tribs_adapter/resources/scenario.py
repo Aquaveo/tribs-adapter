@@ -9,6 +9,7 @@ from tethysext.atcore.models.app_users import Resource
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath
+from tribs_adapter.io.options import OptConvertData
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
@@ -324,6 +325,40 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         )
         # fdp.path = self.validate_link_dataset_path(fdp, card)
         self.input_file = self.input_file.set_value(card, fdp)
+        self._clear_unused_basename(dataset, card)
+
+    # The card naming the .mdf files tRIBS writes when it converts raw data for each station file card
+    STATION_BASENAME_CARDS = {'GAUGESTATIONS': 'GAUGEBASENAME', 'HYDROMETSTATIONS': 'HYDROMETBASENAME'}
+
+    def _clear_unused_basename(self, dataset: Dataset, card: str) -> bool:  # noqa: F821
+        """Clear the BASENAME card left over from the station data a newly linked station dataset replaces.
+
+        tRIBS reads GAUGEBASENAME and HYDROMETBASENAME only when CONVERTDATA is on, to name the .mdf files it
+        converts raw data into. A station dataset that holds its own .mdf files (named by its .sdf) needs neither,
+        and a BASENAME card still naming the old data's .mdf would point at files the scenario no longer has.
+
+        Args:
+            dataset: The dataset just linked.
+            card: The card it was linked to.
+
+        Returns:
+            True if the BASENAME card was cleared.
+        """
+        basename_card = self.STATION_BASENAME_CARDS.get(card)
+        if basename_card is None or self.input_file.run_options.CONVERTDATA != OptConvertData.inactive:
+            return False
+        if not any(Path(f).suffix == '.mdf' for f in dataset.file_collection_client.files):
+            return False
+        basename = self.input_file.get_value(basename_card)
+        if not basename or not (basename.path or basename.resource_id):
+            return False
+        if basename.resource_id and str(basename.resource_id) != str(dataset.id):
+            from .dataset import Dataset
+            old_dataset = object_session(self).query(Dataset).get(basename.resource_id)
+            if old_dataset is not None:
+                self.unlink_dataset(old_dataset, basename_card)
+        self.input_file = self.input_file.set_value(basename_card, FileDatabasePath())
+        return True
 
     @staticmethod
     def _file_for_card(files: list[str], card: str) -> str:
@@ -415,8 +450,9 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
             file.close()
 
     def unlink_dataset(self, dataset: Dataset, card: str):  # noqa: F821
-        """Unlink the given Dataset from this Scenario."""
-        self.remove_link(dataset)
+        """Unlink the given Dataset from this Scenario; a dataset that is not linked only has its card cleared."""
+        if dataset in self.linked_datasets:
+            self.remove_link(dataset)
         self.input_file = self.input_file.set_value(card, FileDatabasePath())
 
     def update_input_file(self, update: dict):
@@ -469,6 +505,14 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                         self.link_dataset(dataset, card)
                         fdp_update = self.input_file.get_value(card)
                         updated_input_file.set_value(card, fdp_update)  # Preserve file collection info if missing
+                        # Linking station data clears a BASENAME card it makes stale; keep that, unless this update
+                        # set the BASENAME card itself
+                        basename_card = self.STATION_BASENAME_CARDS.get(card)
+                        if basename_card and updated_input_file.get_value(basename_card) == \
+                                original_input_file.get_value(basename_card):
+                            updated_input_file.set_value(
+                                basename_card, self.input_file.get_value(basename_card) or FileDatabasePath()
+                            )
                     else:
                         log.warning(
                             f'Could not find Dataset with ID "{og_resource_id}" in Project '

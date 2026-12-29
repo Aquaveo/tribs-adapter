@@ -753,6 +753,101 @@ def test_scenario_validate_link_dataset_path_picks_file_by_extension(
     assert path == expected_path
 
 
+def _station_dataset(db_session, project, files):
+    return Dataset.new(
+        session=db_session,
+        name='NLDAS weather',
+        description='',
+        created_by='_staff',
+        project=project,
+        dataset_type=Dataset.DatasetTypes.TRIBS_SDF_HYDROMET_STATION,
+        srid=26913,
+        items=files,
+    )
+
+
+def _delete_scenario(db_session, scenario):
+    for dataset in scenario.get_linked(of_type=Dataset):
+        db_session.delete(dataset)
+    db_session.delete(scenario)
+    db_session.commit()
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_station_dataset_clears_stale_basename(db_session, scenario_with_input, files_dir):
+    """Station data with its own .mdf files replaces the old data: the BASENAME card naming the old .mdf goes."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    assert scenario.input_file.get_value('HYDROMETBASENAME').path == 'Weather/weatherField'
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    assert scenario.input_file.get_value('HYDROMETSTATIONS').path == 'Weather/weatherC1601_2004.sdf'
+    basename = scenario.input_file.files_and_pathnames.meteorological_data.HYDROMETBASENAME
+    assert (basename.path, basename.resource_id) == ('', None)
+    # The rain gauge cards are not touched
+    assert scenario.input_file.get_value('GAUGESTATIONS').path == 'Rain/rainGauge.sdf'
+
+    _delete_scenario(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_station_dataset_keeps_basename_when_converting(db_session, scenario_with_input, files_dir):
+    """With CONVERTDATA on, tRIBS writes its .mdf files under the BASENAME card: it is kept."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    scenario.input_file = scenario.input_file.set_value('CONVERTDATA', 1)
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    assert scenario.input_file.get_value('HYDROMETBASENAME').path == 'Weather/weatherField'
+
+    _delete_scenario(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_station_dataset_without_mdf_keeps_basename(db_session, scenario_with_input, files_dir):
+    """A station file on its own does not bring the data, so the BASENAME card may still be needed."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    stations = _station_dataset(
+        db_session, scenario.project, [files_dir / 'datasets' / 'Weather' / 'weatherC1601_2004.sdf']
+    )
+
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    assert scenario.input_file.get_value('HYDROMETBASENAME').path == 'Weather/weatherField'
+
+    _delete_scenario(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_update_input_file_station_dataset_clears_stale_basename(db_session, scenario_with_input, files_dir):
+    """The same through update_input_file, which is how the app links a dataset from Model Control."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+
+    scenario.update_input_file({'HYDROMETSTATIONS': {'resource_id': str(stations.id), 'path': ''}})
+    db_session.commit()
+
+    assert scenario.input_file.get_value('HYDROMETSTATIONS').resource_id == stations.id
+    basename = scenario.input_file.files_and_pathnames.meteorological_data.HYDROMETBASENAME
+    assert (basename.path, basename.resource_id) == ('', None)
+
+    _delete_scenario(db_session, scenario)
+
+
 def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
     scenario = scenario_with_input_file  # SRID 32613; the TIN has 26913
 
