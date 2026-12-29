@@ -180,4 +180,8 @@ class Project(Resource):
             scenario.delete_children()
             session.delete(scenario)
 
+        # Datasets linked to no scenario or realization: the scenarios did not delete them
+        for dataset in self.datasets:
+            session.delete(dataset)
+
         session.commit()

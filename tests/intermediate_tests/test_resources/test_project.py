@@ -216,3 +216,26 @@ def test_project_delete_children(complete_project):
     assert session.query(Scenario).get(scenario_id) is None
     assert session.query(Realization).get(realization_id) is None
     assert all(session.query(Dataset).get(did) is None for did in dataset_ids)
+
+
+def test_project_delete_children_unlinked_dataset(complete_project, files_dir):
+    project = complete_project
+    session = object_session(project)
+    unlinked = Dataset.new(
+        session=session,
+        name='Unlinked Dataset',
+        description='Belongs to the project, linked to no scenario or realization.',
+        created_by='_staff',
+        project=project,
+        dataset_type=Dataset.DatasetTypes.TRIBS_TIN,
+        srid=26913,
+        items=(files_dir / 'datasets' / 'mesh').glob('salas.*'),
+    )
+    unlinked_id = unlinked.id
+    assert unlinked in project.datasets
+    assert not any(unlinked in s.linked_datasets for s in project.scenarios)
+
+    project.delete_children()
+
+    assert len(project.datasets) == 0
+    assert session.query(Dataset).get(unlinked_id) is None
