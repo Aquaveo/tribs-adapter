@@ -40,3 +40,14 @@ class NldasTimestepOptions(param.Parameterized):
                 allow_None=False
             )
         )
+        self.param.add_parameter(
+            'station_epsg',
+            param.Integer(
+                label='Station coordinate system (EPSG code)',
+                doc='The coordinate system for the station coordinates in the .sdf files: the EPSG code of the mesh '
+                'the stations will be used with. Leave 0 to use the WGS 84 UTM zone of the watershed.',
+                default=0,
+                bounds=(0, None),
+                allow_None=False
+            )
+        )

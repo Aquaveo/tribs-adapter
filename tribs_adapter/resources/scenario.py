@@ -10,6 +10,7 @@ from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath
 from tribs_adapter.io.options import OptConvertData
+from tribs_adapter.io.util import relink_station_data_files
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
@@ -258,6 +259,12 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                             )
                         elif file.endswith('.aux.xml'):
                             exported.unlink()
+
+                if Path(f.path).suffix == '.sdf':
+                    # A station file can name its .mdf files by a path from where it was made
+                    relinked = relink_station_data_files(dir_path / f.path, sub_dirs.as_posix(), model_root=dir_path)
+                    if relinked:
+                        log.info(f'Pointed {relinked} station(s) of "{f.path}" at the data files in "{sub_dirs}".')
 
                 if Path(f.path).suffix == '.gdf':
                     # Prepend the folder path to the files listed in the .gdf file

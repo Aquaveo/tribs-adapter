@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime
-from tribs_adapter.io.util import datetime_from_str, parse_in_file
+from tribs_adapter.io.util import datetime_from_str, parse_in_file, relink_station_data_files
 
 
 @pytest.mark.parametrize(
@@ -90,3 +90,50 @@ def test_parse_in_file(input_files_dir):
         'MAXISTDURMN': '0',
         'WEATHERTABLENAME': 'Input/pramsWG.T'
     }
+
+
+CONDOR_MDF = '/var/lib/condor/execute/dir_1/srp_nldas_x/data/model/met/precip/precip_example_1.mdf'
+
+
+@pytest.mark.parametrize(
+    'data_path, expected_path, expected_changed', [
+        pytest.param(CONDOR_MDF, 'Rain/precip_example_1.mdf', 1, id='absolute path'),
+        pytest.param('precip_example_1.mdf', 'Rain/precip_example_1.mdf', 1, id='bare name'),
+        pytest.param('C:\\temp\\precip_example_1.mdf', 'Rain/precip_example_1.mdf', 1, id='windows path'),
+        pytest.param('Rain/precip_example_1.mdf', 'Rain/precip_example_1.mdf', 0, id='already in the folder'),
+    ]
+)
+def test_relink_station_data_files(tmp_path, data_path, expected_path, expected_changed):
+    sdf = tmp_path / 'precip_example.sdf'
+    sdf.write_text(f'1 7\n1 {data_path} 3832756.15 440836.25 169 5 1434.79\n')
+
+    changed = relink_station_data_files(sdf, 'Rain')
+
+    assert changed == expected_changed
+    assert sdf.read_text() == f'1 7\n1 {expected_path} 3832756.15 440836.25 169 5 1434.79\n'
+
+
+def test_relink_station_data_files_with_model_root_changes_only_broken_rows(tmp_path):
+    """With the model root given, a row whose path leads to a file is kept, and so is one that cannot be fixed."""
+    weather = tmp_path / 'Weather'
+    (weather / 'Nested').mkdir(parents=True)
+    (weather / 'Nested' / 'nested.mdf').touch()
+    (weather / 'moved.mdf').touch()
+    sdf = weather / 'weather.sdf'
+    rest = '34.3 3803086.73 106.6 344471.39 -6 720 13 1569'
+    sdf.write_text(
+        f'3 10\n'
+        f'1 Weather/Nested/nested.mdf {rest}\n'
+        f'2 /somewhere/else/moved.mdf {rest}\n'
+        f'3 /somewhere/else/missing.mdf {rest}\n'
+    )
+
+    changed = relink_station_data_files(sdf, 'Weather', model_root=tmp_path)
+
+    assert changed == 1
+    assert sdf.read_text() == (
+        f'3 10\n'
+        f'1 Weather/Nested/nested.mdf {rest}\n'
+        f'2 Weather/moved.mdf {rest}\n'
+        f'3 /somewhere/else/missing.mdf {rest}\n'
+    )
