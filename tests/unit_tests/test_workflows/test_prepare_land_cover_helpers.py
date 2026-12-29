@@ -9,9 +9,9 @@ from shapely.geometry import Polygon, box
 
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.workflows.prepare_land_cover.helpers import (
-    LDT_COLUMNS, build_ldt_dataframe, extract_valid_class_ids, get_input_file_path_from_dataset,
-    validate_raster_covers_geometry, write_numpy_array_to_asc_file, write_numpy_array_to_geotiff_file,
-    write_numpy_array_to_raster_file
+    LDT_COLUMNS, build_ldt_dataframe, describe_class_numbers, extract_valid_class_ids,
+    get_input_file_path_from_dataset, renumber_land_use_classes, validate_raster_covers_geometry,
+    write_numpy_array_to_asc_file, write_numpy_array_to_geotiff_file, write_numpy_array_to_raster_file
 )
 
 
@@ -113,6 +113,66 @@ def test_validate_raster_covers_geometry_no_nodata_value():
     geom = box(2, 2, 8, 8)
 
     validate_raster_covers_geometry(array, BOUNDS, TRANSFORM, None, geom)
+
+
+# The LandFire classes of the Cedar Flats CF1 watershed
+LANDFIRE_IDS = [7024, 7025, 7104, 7116, 7121, 7256]
+
+
+def test_renumber_land_use_classes():
+    array = np.array([
+        [7024, 7025, NODATA],
+        [7256, 7104, 7024],
+    ], dtype='int32')
+
+    renumbered = renumber_land_use_classes(array, LANDFIRE_IDS, nodata=NODATA)
+
+    assert renumbered.tolist() == [
+        [1, 2, NODATA],
+        [6, 3, 1],
+    ]
+    assert renumbered.dtype == array.dtype
+    assert array[0, 0] == 7024  # the input is not changed
+
+
+def test_renumber_land_use_classes_follows_table_row_order():
+    """A source id that is also a row number of another class is not renumbered twice."""
+    array = np.array([[2, 1, 3]], dtype='int32')
+
+    renumbered = renumber_land_use_classes(array, [3, 1, 2])
+
+    assert renumbered.tolist() == [[3, 2, 1]]
+
+
+def test_renumber_land_use_classes_nodata_equal_to_a_row_number():
+    array = np.array([[0, 7024, 7025]], dtype='int32')
+
+    renumbered = renumber_land_use_classes(array, [7024, 7025], nodata=0)
+
+    assert renumbered.tolist() == [[0, 1, 2]]
+
+
+def test_renumber_land_use_classes_nodata_is_a_class_number():
+    array = np.array([[2, 7024, 7025]], dtype='int32')
+
+    with pytest.raises(ValueError, match='nodata value 2 is also one of the class numbers 1 to 2'):
+        renumber_land_use_classes(array, [7024, 7025], nodata=2)
+
+
+def test_renumber_land_use_classes_class_without_row():
+    array = np.array([[7024, 7999, 7025]], dtype='int32')
+
+    with pytest.raises(ValueError, match=r'no row in the land use table: \[7999\]'):
+        renumber_land_use_classes(array, [7024, 7025], nodata=NODATA)
+
+
+def test_renumber_land_use_classes_duplicate_rows():
+    with pytest.raises(ValueError, match='more than one row'):
+        renumber_land_use_classes(np.array([[7024]], dtype='int32'), [7024, 7024])
+
+
+def test_describe_class_numbers():
+    assert describe_class_numbers([7024, 7025, 7104]) == '1 = 7024, 2 = 7025, 3 = 7104'
 
 
 def test_build_ldt_dataframe():
