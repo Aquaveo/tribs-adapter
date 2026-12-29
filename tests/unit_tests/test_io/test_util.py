@@ -1,6 +1,8 @@
 import pytest
 from datetime import datetime
-from tribs_adapter.io.util import datetime_from_str, parse_in_file, relink_station_data_files
+from tribs_adapter.io.util import (
+    datetime_from_str, parse_in_file, relink_station_data_files, relink_station_files
+)
 
 
 @pytest.mark.parametrize(
@@ -154,3 +156,21 @@ def test_relink_station_data_files_with_model_root_does_not_trust_an_absolute_pa
 
     assert changed == 1
     assert sdf.read_text() == '1 7\n1 Rain/rain.mdf 3832756.15 440836.25 169 5 1434.79\n'
+
+
+def test_relink_station_files_repairs_the_station_files_in_each_model_folder(tmp_path):
+    for folder, sdf_name, mdf_name in [('Rain', 'precip.sdf', 'precip_1.mdf'), ('Weather', 'met.sdf', 'met_1.mdf')]:
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / mdf_name).write_text('data')
+        (tmp_path / folder / sdf_name).write_text(f'1 12\n1 /var/lib/condor/execute/dir_1/{mdf_name} 1.0 2.0\n')
+    # A station file in the model folder itself, and one whose row already leads to its data file, are left alone
+    (tmp_path / 'top.sdf').write_text('1 12\n1 /var/lib/condor/execute/dir_1/precip_1.mdf 1.0 2.0\n')
+    (tmp_path / 'Rain' / 'good.sdf').write_text('1 12\n1 Rain/precip_1.mdf 1.0 2.0\n')
+
+    changed = relink_station_files(tmp_path)
+
+    assert changed == 2
+    assert (tmp_path / 'Rain' / 'precip.sdf').read_text() == '1 12\n1 Rain/precip_1.mdf 1.0 2.0\n'
+    assert (tmp_path / 'Weather' / 'met.sdf').read_text() == '1 12\n1 Weather/met_1.mdf 1.0 2.0\n'
+    assert '/var/lib/condor' in (tmp_path / 'top.sdf').read_text()
+    assert (tmp_path / 'Rain' / 'good.sdf').read_text() == '1 12\n1 Rain/precip_1.mdf 1.0 2.0\n'

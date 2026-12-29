@@ -108,3 +108,23 @@ def relink_station_data_files(sdf_path: Path | str, folder: str, model_root: Pat
         with sdf_path.open('w') as f:
             f.writelines(lines)
     return changed
+
+
+def relink_station_files(model_root: Path | str) -> int:
+    """Point every station file (.sdf) under a model folder at its data files (.mdf), where a row needs it.
+
+    Each station file is checked against the folder it is in (see ``relink_station_data_files``): a row that
+    already leads to a file is left alone, and a row is only changed when its data file is beside the station file.
+    A station file in the model folder itself is left alone.
+
+    Returns:
+        The number of rows changed.
+    """
+    model_root = Path(model_root)
+    changed = 0
+    for sdf_path in sorted(model_root.rglob('*.sdf')):
+        folder = sdf_path.parent.relative_to(model_root).as_posix()
+        if folder == '.':
+            continue
+        changed += relink_station_data_files(sdf_path, folder, model_root=model_root)
+    return changed

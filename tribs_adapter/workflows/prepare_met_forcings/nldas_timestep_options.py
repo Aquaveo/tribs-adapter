@@ -3,6 +3,8 @@ import logging
 
 import param
 
+from tribs_adapter.workflows.spatial_reference_field import SpatialReference
+
 log = logging.getLogger(f'tethys.{__name__}')
 
 
@@ -41,13 +43,13 @@ class NldasTimestepOptions(param.Parameterized):
             )
         )
         self.param.add_parameter(
-            'station_epsg',
-            param.Integer(
-                label='Station coordinate system (EPSG code)',
-                doc='The coordinate system for the station coordinates in the .sdf files: the EPSG code of the mesh '
-                'the stations will be used with. Leave 0 to use the WGS 84 UTM zone of the watershed.',
-                default=0,
-                bounds=(0, None),
+            'station_crs',
+            SpatialReference(
+                label='Station coordinate system',
+                doc='The coordinate system of the tRIBS mesh these stations will be used with. NLDAS stations are '
+                'downloaded in longitude and latitude. Their coordinates are converted to this coordinate system, '
+                'because tRIBS matches stations to mesh nodes by distance. Search by name or EPSG code.',
+                default='',
                 allow_None=False
             )
         )
