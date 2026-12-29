@@ -65,7 +65,9 @@ class FileDatabasePathCollection(BaseModel):
 
 
 class TimeVariables(BaseModel):
-    STARTDATE: TribsDatetime | None = datetime.now()
+    # None when the control file leaves STARTDATE blank: Run Simulation then starts the run with the rain and weather
+    # data (see ``resolve_run_period``).
+    STARTDATE: TribsDatetime | None = None
     RUNTIME: float = 1440.0
     TIMESTEP: float = 3.75
     GWSTEP: float = 30.0
