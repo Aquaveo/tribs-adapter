@@ -593,7 +593,7 @@ def test_scenario_export_lugrid_without_startdate(db_session, scenario_with_inpu
     input_file.write_text(input_file.read_text().replace('\n06/01/2004/00\n', '\n\n', 1))
 
     scenario = scenario_with_input(input_file)
-    assert scenario.input_file.get_value('STARTDATE') is None
+    assert scenario.input_file.run_parameters.time_variables.STARTDATE is None
 
     out_dir = tmp_path / 'out'
     scenario.export(out_dir)

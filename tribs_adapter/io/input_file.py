@@ -287,7 +287,9 @@ class tRIBSInput(BaseModel):
     def from_flat_dict(cls, flat_dict: dict[str, Any], input_file_name: str) -> "tRIBSInput":
         """Create a new tRIBSInput instance from the given flat dictionary of tRIBS Model Input File data."""
         # Run Parameters
-        time_variables = TimeVariables(**flat_dict)
+        # STARTDATE is passed even when the control file leaves it blank, so it counts as a set field and
+        # set_value can give it a date later (Run Simulation does, from the rain and weather data).
+        time_variables = TimeVariables(**{'STARTDATE': None, **flat_dict})
         routing_variables = RoutingVariables(**flat_dict)
         run_parameters = RunParameters(time_variables=time_variables, routing_variables=routing_variables)
 
