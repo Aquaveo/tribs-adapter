@@ -23,12 +23,16 @@ def station_epsg(watershed: BaseGeometry, entered_epsg: int | None = None) -> in
         ValueError: When the code entered is not a projected coordinate system. tRIBS weights stations by distance
             to the mesh nodes, so the coordinates must be in the units of the mesh.
     """
+    try:
+        entered_epsg = int(entered_epsg or 0)
+    except (TypeError, ValueError):
+        raise ValueError(f'EPSG code {entered_epsg!r} is not a number.') from None
     if not entered_epsg:
         centroid = watershed.centroid
         return utm_epsg(centroid.x, centroid.y)
 
     try:
-        crs = CRS.from_epsg(int(entered_epsg))
+        crs = CRS.from_epsg(entered_epsg)
     except Exception as e:
         raise ValueError(f'EPSG:{entered_epsg} is not a known coordinate system.') from e
     if not crs.is_projected:
@@ -36,7 +40,7 @@ def station_epsg(watershed: BaseGeometry, entered_epsg: int | None = None) -> in
             f'EPSG:{entered_epsg} ({crs.name}) is not a projected coordinate system. Enter the EPSG code of the '
             f'mesh, or 0 to use the UTM zone of the watershed.'
         )
-    return int(entered_epsg)
+    return entered_epsg
 
 
 def project_watershed(watershed: BaseGeometry, epsg: int) -> BaseGeometry:

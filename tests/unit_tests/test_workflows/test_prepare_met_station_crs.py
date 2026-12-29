@@ -19,19 +19,21 @@ def test_utm_epsg(lon, lat, expected):
     assert utm_epsg(lon, lat) == expected
 
 
-@pytest.mark.parametrize('entered', [0, None])
+@pytest.mark.parametrize('entered', [0, None, '0', ''])
 def test_station_epsg_defaults_to_utm_zone_of_watershed(entered):
     assert station_epsg(CEDAR_FLATS, entered) == 32612
 
 
-def test_station_epsg_keeps_entered_projected_crs():
-    assert station_epsg(CEDAR_FLATS, 26912) == 26912  # NAD83 / UTM zone 12N
+@pytest.mark.parametrize('entered', [26912, '26912'])
+def test_station_epsg_keeps_entered_projected_crs(entered):
+    assert station_epsg(CEDAR_FLATS, entered) == 26912  # NAD83 / UTM zone 12N
 
 
 @pytest.mark.parametrize(
     'entered, message', [
         pytest.param(4326, 'not a projected coordinate system', id='geographic'),
         pytest.param(999999, 'not a known coordinate system', id='unknown'),
+        pytest.param('utm', 'is not a number', id='text'),
     ]
 )
 def test_station_epsg_rejects_unusable_crs(entered, message):

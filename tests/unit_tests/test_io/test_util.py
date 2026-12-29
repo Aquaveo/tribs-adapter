@@ -137,3 +137,20 @@ def test_relink_station_data_files_with_model_root_changes_only_broken_rows(tmp_
         f'2 Weather/moved.mdf {rest}\n'
         f'3 /somewhere/else/missing.mdf {rest}\n'
     )
+
+
+def test_relink_station_data_files_with_model_root_does_not_trust_an_absolute_path(tmp_path):
+    """An absolute path that exists on this machine is still a path the exported model cannot use."""
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    (elsewhere / 'rain.mdf').touch()
+    model_root = tmp_path / 'model'
+    (model_root / 'Rain').mkdir(parents=True)
+    (model_root / 'Rain' / 'rain.mdf').touch()
+    sdf = model_root / 'Rain' / 'rain.sdf'
+    sdf.write_text(f'1 7\n1 {elsewhere / "rain.mdf"} 3832756.15 440836.25 169 5 1434.79\n')
+
+    changed = relink_station_data_files(sdf, 'Rain', model_root=model_root)
+
+    assert changed == 1
+    assert sdf.read_text() == '1 7\n1 Rain/rain.mdf 3832756.15 440836.25 169 5 1434.79\n'
