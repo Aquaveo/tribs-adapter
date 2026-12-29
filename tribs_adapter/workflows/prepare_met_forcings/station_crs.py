@@ -6,41 +6,35 @@ from shapely.ops import transform
 GEOGRAPHIC_EPSG = 4326  # The watershed drawn or imported on the map is in WGS 84 longitude and latitude
 
 
-def utm_epsg(lon: float, lat: float) -> int:
-    """The EPSG code of the WGS 84 UTM zone a point is in."""
-    zone = min(int((lon + 180) // 6) + 1, 60)
-    return (32600 if lat >= 0 else 32700) + zone
+def station_epsg(entered) -> int:
+    """The EPSG code for the station coordinates, from the coordinate system chosen on the form.
 
-
-def station_epsg(watershed: BaseGeometry, entered_epsg: int | None = None) -> int:
-    """The EPSG code for the station coordinates: the one entered, or the UTM zone of the watershed.
+    NLDAS stations come in longitude and latitude. tRIBS weights stations by distance to the mesh nodes, so the
+    station coordinates must be in the coordinate system of the mesh.
 
     Args:
-        watershed: The watershed, in WGS 84 longitude and latitude.
-        entered_epsg: The code entered on the form; 0 or None when left to the default.
+        entered: The EPSG code chosen on the form, as text or a number.
 
     Raises:
-        ValueError: When the code entered is not a projected coordinate system. tRIBS weights stations by distance
-            to the mesh nodes, so the coordinates must be in the units of the mesh.
+        ValueError: When no coordinate system was chosen, or the one chosen is not a known, projected one.
     """
+    if entered in (None, '', 0, '0'):
+        raise ValueError('Choose the station coordinate system: the coordinate system of the tRIBS mesh.')
     try:
-        entered_epsg = int(entered_epsg or 0)
+        entered = int(entered)
     except (TypeError, ValueError):
-        raise ValueError(f'EPSG code {entered_epsg!r} is not a number.') from None
-    if not entered_epsg:
-        centroid = watershed.centroid
-        return utm_epsg(centroid.x, centroid.y)
+        raise ValueError(f'EPSG code {entered!r} is not a number.') from None
 
     try:
-        crs = CRS.from_epsg(entered_epsg)
+        crs = CRS.from_epsg(entered)
     except Exception as e:
-        raise ValueError(f'EPSG:{entered_epsg} is not a known coordinate system.') from e
+        raise ValueError(f'EPSG:{entered} is not a known coordinate system.') from e
     if not crs.is_projected:
         raise ValueError(
-            f'EPSG:{entered_epsg} ({crs.name}) is not a projected coordinate system. Enter the EPSG code of the '
-            f'mesh, or 0 to use the UTM zone of the watershed.'
+            f'EPSG:{entered} ({crs.name}) is not a projected coordinate system. Choose the coordinate system of '
+            f'the tRIBS mesh.'
         )
-    return entered_epsg
+    return entered
 
 
 def project_watershed(watershed: BaseGeometry, epsg: int) -> BaseGeometry:

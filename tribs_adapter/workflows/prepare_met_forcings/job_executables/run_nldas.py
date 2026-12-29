@@ -122,7 +122,7 @@ def main(
     geo = sw_features[0]['geometry']
     watershed = Polygon([tuple(cur_l) for cur_l in geo['coordinates'][0]])  # Longitude and latitude
     # tRIBS weights stations by distance to the mesh nodes, so station coordinates are projected like the mesh
-    epsg = station_epsg(watershed, form_values.get('station_epsg'))
+    epsg = station_epsg(form_values.get('station_crs'))
     watershed = project_watershed(watershed, epsg)
     print(f'Station coordinates will be in EPSG:{epsg}.')
 

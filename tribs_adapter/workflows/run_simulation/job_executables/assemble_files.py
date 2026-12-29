@@ -8,11 +8,11 @@
 ********************************************************************************
 """
 import os
-import re
 import shutil
 
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tribs_adapter.io.input_file import FileDatabasePathCollection
+from tribs_adapter.io.util import relink_station_files
 from tribs_adapter.resources import Dataset
 from tribs_adapter.workflows.run_simulation.run_period import DATE_FORMAT, resolve_run_period, station_data_period
 from tribs_adapter.workflows.utilities import safe_str, get_tribspar_executable_path
@@ -50,41 +50,6 @@ def main(
             error_str = error_str if not entered_values else error_str + ' ' + entered_values[0]
             print(error_str)
         return entered_scenario
-
-    def _clean_up_sdf_files(file_directory):
-        """Clean up paths to mdf weather and rainfall files in sdf station files.
-
-        Arguments:
-            file_directory (str): The root directory containing the files.
-        """
-        for root, _, files in os.walk(file_directory):
-            for file in files:
-                if file.endswith(".sdf"):
-                    # Read in the sdf file
-                    with open(os.path.join(root, file), 'r') as f:
-                        filedata = f.read()
-                    matches = re.findall(r'(\ .*?\.mdf+)', filedata)
-                    prefix = ''
-                    if root.endswith('Weather'):
-                        prefix = 'Weather'
-                    elif root.endswith('Rain'):
-                        prefix = 'Rain'
-                    for match in matches:
-                        last_index = match.rfind('/')
-                        replacement = ''
-                        if prefix:
-                            if last_index != -1:
-                                # Old path had a leading slash
-                                replacement = ' ' + prefix + match[last_index:]
-                            else:
-                                # Old path didn't have a leading slash
-                                replacement = ' ' + prefix + '/' + match[1:]
-                            if replacement:
-                                # Replace the old path with the new one
-                                filedata = filedata.replace(match, replacement)
-                    # Replace the sdf file
-                    with open(os.path.join(root, file), 'w') as f:
-                        f.write(filedata)
 
     def _update_scenario_startdate_and_runtime(session, scenario):
         """Checks the scenario's STARTDATE and RUNTIME against its rain and weather data (GAUGESTATIONS and
@@ -206,9 +171,10 @@ def main(
         print(msg)
         raise RuntimeError(msg)
 
-    # 5 - Clean up any SDF files, pointing to MDF files
+    # 5 - Point the station files (.sdf) at their data files (.mdf) in the model's folders
     print('\nCleaning up tRIBSmodel input files...\n')
-    _clean_up_sdf_files(tf_files_dir)
+    relinked = relink_station_files(tf_files_dir)
+    print(f'Station rows pointed at their data files: {relinked}')
 
     # 6 - Look for some common issues
     # RAINSOURCE:
