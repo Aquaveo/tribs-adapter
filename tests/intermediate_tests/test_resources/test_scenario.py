@@ -775,6 +775,29 @@ def _delete_scenario(db_session, scenario):
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_export_points_station_file_at_its_data_files(db_session, scenario_with_input, files_dir, tmp_path):
+    """A station file naming its .mdf by a path from where it was made is fixed in the export, not in the dataset."""
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    sdf = tmp_path / 'met_example.sdf'
+    row = '34.35922 3803086.73 106.69112 344471.39 -6 720 13 1569'
+    sdf.write_text(f'1 10\n1 /var/lib/condor/execute/dir_1/met/weatherC1601_2004.mdf {row}\n')
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    stations = _station_dataset(db_session, scenario.project, [sdf, weather_dir / 'weatherC1601_2004.mdf'])
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    out_dir = tmp_path / 'out'
+    scenario.export(out_dir)
+
+    assert (out_dir / 'Weather' / 'weatherC1601_2004.mdf').is_file()
+    assert (out_dir / 'Weather' / 'met_example.sdf').read_text() == f'1 10\n1 Weather/weatherC1601_2004.mdf {row}\n'
+    stored = Path(stations.file_collection_client.path) / 'met_example.sdf'
+    assert '/var/lib/condor/execute' in stored.read_text()
+
+    _delete_scenario(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
 def test_scenario_link_station_dataset_clears_stale_basename(db_session, scenario_with_input, files_dir):
     """Station data with its own .mdf files replaces the old data: the BASENAME card naming the old .mdf goes."""
     scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
