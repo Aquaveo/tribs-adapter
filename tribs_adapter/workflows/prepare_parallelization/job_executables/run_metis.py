@@ -27,7 +27,7 @@ from tribs_adapter.resources.dataset import Dataset
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 
 
-def voronoi_to_shapefile(voronoi_path, reach_file_path, shp_path, epsg=32613, nodata_val=-9999):
+def voronoi_to_shapefile(voronoi_path, reach_file_path, shp_path, epsg, nodata_val=-9999):
     """
     Converts a tRIBS Voronoi polygon text file into an ESRI ASCII grid.
 
@@ -44,8 +44,7 @@ def voronoi_to_shapefile(voronoi_path, reach_file_path, shp_path, epsg=32613, no
     shp_path: str
         Output path for the shape file (e.g., 'output.shp').
     epsg: int
-        EPSG code for the coordinate reference system.
-        Default is UTM Zone 13N (EPSG:32613).
+        EPSG code for the coordinate reference system of the Voronoi polygons: the one of the TIN.
     nodata_val: int
         NODATA_value for the output ASCII grid
     """
@@ -168,6 +167,11 @@ def main(
         if not tin_dataset:
             raise RuntimeError(f"Dataset with id {tin_dataset_id} not found.")
         srid = tin_dataset.srid
+        if not srid:
+            raise RuntimeError(
+                f'TIN dataset "{tin_dataset_name}" ({tin_dataset_id}) has no SRID: the coordinate system of the '
+                f'partition shapefile is not known.'
+            )
 
         client = tin_dataset.file_collection_client
         points_file_path = None
@@ -210,7 +214,7 @@ def main(
         os.mkdir(map_output_dir)
         voronoi_path = os.path.join(temp_dir.name, 'voronoi_geo.meshb')
         shp_path = os.path.join(map_output_dir, f'{tin_dataset_name}_{opt_name}_{num_processor}procs.shp')
-        voronoi_to_shapefile(voronoi_path, reach_path, shp_path)
+        voronoi_to_shapefile(voronoi_path, reach_path, shp_path, epsg=srid)
         shp_files = [os.path.join(map_output_dir, file) for file in os.listdir(map_output_dir)]
 
         output_files = [meshb_path, reach_path, plot_path, voronoi_path] + shp_files
