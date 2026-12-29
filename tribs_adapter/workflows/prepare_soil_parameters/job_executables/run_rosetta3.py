@@ -15,6 +15,9 @@ from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.resources.dataset import Dataset
 from tethysext.atcore.utilities import parse_url
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.workflows.prepare_soil_parameters.read_write_soil_file import (
+    SOIL_TABLE_FILE, TEXTURES_ATTRIBUTE, textures_by_id, write_soil_table
+)
 from tethys_dataset_services.engines.geoserver_engine import GeoServerSpatialDatasetEngine
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 
@@ -41,10 +44,9 @@ def main(
         output_name, dataset_id = extra_args
         print(f'Output Dataset Name: {output_name}, Dataset ID: {dataset_id}')
         dataset = resource_db_session.query(Dataset).get(dataset_id)
-        srid = dataset.srid
-
         if not dataset:
             raise RuntimeError(f'Dataset with id {dataset_id} not found.')
+        srid = dataset.srid
 
         client = dataset.file_collection_client
 
@@ -103,9 +105,11 @@ def main(
                 lu_dataset.generate_visualization(session=resource_db_session, spatial_manager=spatial_manager)
                 workflow.set_attribute('lu_dataset_id', str(lu_dataset.id))
 
-                # 2. Generate .sdt file
-                soil_table_path = 'soils.sdt'
-                soil.write_soil_table(classes, soil_table_path, textures=True)
+                # 2. Generate .sdt file, with the 12 columns tRIBS reads. The texture class names, which the
+                # Enter Texture Parameters table shows, are kept on the workflow.
+                soil_table_path = SOIL_TABLE_FILE
+                write_soil_table(classes, soil_table_path)
+                workflow.set_attribute(TEXTURES_ATTRIBUTE, textures_by_id(classes))
 
                 soil_table_dataset = Dataset.new(
                     session=resource_db_session,
@@ -120,11 +124,7 @@ def main(
                 soil_table_dataset_id = str(soil_table_dataset.id)
                 workflow.set_attribute('soil_table_dataset_id', soil_table_dataset_id)
                 step.set_attribute('soil_table_dataset_id', soil_table_dataset_id)
-            except Exception as e:
-                print(f'Exception: {e}')
-                import traceback
-                traceback.print_exc()
+            finally:
+                os.chdir(cwd)
 
-            # Cleanup and end
-            os.chdir(cwd)
             print('Completed Rosetta3.')
