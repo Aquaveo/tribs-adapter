@@ -725,7 +725,7 @@ def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, f
         # A raster dataset holds GDAL sidecars beside the grid
         ('LANDMAPNAME', ['LU.asc.aux.xml', 'LU.asc', 'LU.prj'], 'Input/LU.asc'),
         ('LANDMAPNAME', ['LU.asc', 'landuse.lan'], 'Input/landuse.lan'),
-        ('SOILTABLENAME', ['notes.txt', 'SOILS.SDT'], 'Input/SOILS.SDT'),  # extension in upper case
+        ('SOILTABLENAME', ['NOTES.TXT', 'SOILS.SDT'], 'Input/SOILS.SDT'),  # extension in upper case
         ('SOILMAPNAME', ['soil.prj', 'soil.soi'], 'Input/soil.soi'),
         ('SOILTABLENAME', ['notes.txt', 'soils.sdt'], 'Input/soils.sdt'),
         ('LANDTABLENAME', ['notes.txt', 'landuse.ldt'], 'Input/landuse.ldt'),
@@ -1211,3 +1211,47 @@ def test_scenario_update_input_file_value_errors(scenario_with_input_file, datas
         'type': 'enum',
         'url': '',
     }]
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_rain_station_dataset_clears_gaugebasename_only(db_session, scenario_with_input, files_dir):
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    old_data = _mdf_dataset(db_session, scenario.project, files_dir, name='old rain data')
+    scenario.link_dataset(old_data, 'GAUGEBASENAME')
+    db_session.commit()
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+
+    scenario.link_dataset(stations, 'GAUGESTATIONS')
+    db_session.commit()
+
+    gauge_basename = scenario.input_file.get_value('GAUGEBASENAME')
+    assert (gauge_basename.path, gauge_basename.resource_id) == ('', None)
+    assert old_data not in scenario.linked_datasets
+    # The weather BASENAME card belongs to HYDROMETSTATIONS and is not touched
+    assert _basename(scenario).path == 'Weather/weatherField'
+
+    _delete_all(db_session, scenario, old_data, stations)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_dataset_linked_to_two_cards_is_unlinked_with_the_last_card(
+    db_session, scenario_with_input, files_dir
+):
+    """Both links and both unlinks in one transaction: the dataset is linked once, so one removal unlinks it."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    data = _mdf_dataset(db_session, scenario.project, files_dir)
+
+    scenario.link_dataset(data, 'HYDROMETBASENAME')
+    scenario.link_dataset(data, 'GAUGEBASENAME')
+    assert scenario.children.count(data) == 1
+    scenario.unlink_dataset(data, 'GAUGEBASENAME')
+    assert data in scenario.children
+    scenario.unlink_dataset(data, 'HYDROMETBASENAME')
+    db_session.commit()
+
+    assert data not in scenario.linked_datasets
+
+    _delete_all(db_session, scenario, data)
