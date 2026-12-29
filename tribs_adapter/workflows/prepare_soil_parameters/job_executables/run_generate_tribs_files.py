@@ -19,7 +19,7 @@ from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.soil_data_types import depths, soil_vars, tribs_vars
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
 from tribs_adapter.workflows.prepare_soil_parameters.read_write_soil_file import (
-    SOIL_TABLE_FILE, TEXTURES_ATTRIBUTE, read_soil_table, textures_by_id, update_soil_table
+    SOIL_TABLE_FILE, TEXTURES_ATTRIBUTE, stored_or_file_textures, update_soil_table
 )
 from tribs_adapter.workflows.utilities import get_gmt_offset
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
@@ -53,12 +53,13 @@ def main(
     dataset_dict = enter_texture_parameters_step.get_parameter('dataset')
     soil_table_dataset = resource_db_session.query(Dataset).get(soil_table_dataset_id)
     soil_table_path = os.path.join(soil_table_dataset.file_collection_client.path, SOIL_TABLE_FILE)
-    textures = workflow.get_attribute(TEXTURES_ATTRIBUTE)
-    if not textures:
-        # A workflow whose Run Rosetta3 step ran before the texture names left the .sdt: keep them, so this step can
-        # be run again on the table it writes
-        textures = textures_by_id(read_soil_table(soil_table_path))
+    stored_textures = workflow.get_attribute(TEXTURES_ATTRIBUTE)
+    textures = stored_or_file_textures(soil_table_path, stored_textures)
+    if not stored_textures:
+        # A workflow whose Run Rosetta3 step ran before the texture names left the .sdt: keep them before the table
+        # is rewritten without them, so this step can be run again
         workflow.set_attribute(TEXTURES_ATTRIBUTE, textures)
+        resource_db_session.commit()
     for warning in update_soil_table(soil_table_path, dataset_dict, textures):
         print(f'WARNING: {warning} tRIBS will run with it.')
 
