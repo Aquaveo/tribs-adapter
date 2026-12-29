@@ -323,7 +323,8 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         """
         if dataset.project.id != self.project.id:
             raise ValueError('Dataset must belong to the same Project as the Scenario.')
-        self.add_link(dataset)
+        if dataset not in self.children:  # A dataset on a second card is already linked
+            self.add_link(dataset)
         # Scenarios made with "New Scenario" start without an SRID. Take it from their TIN, the mesh the
         # simulation output is on.
         if dataset.dataset_type == DatasetTypes.TRIBS_TIN and dataset.srid:
@@ -371,6 +372,10 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         basename = self.input_file.get_value(basename_card)
         if not basename or not (basename.path or basename.resource_id):
             return False
+        log.info(
+            f'Scenario "{self.name}": cleared {basename_card} ("{basename.path}"), which tRIBS does not read with '
+            f'CONVERTDATA off, because "{dataset.name}" linked to {card} holds its own .mdf files.'
+        )
         if basename.resource_id and str(basename.resource_id) != str(dataset.id):
             from .dataset import Dataset
             old_dataset = object_session(self).query(Dataset).get(basename.resource_id)
@@ -474,10 +479,11 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         The link is kept while another card still points at the dataset. A dataset that is not linked only has its
         card cleared.
         """
-        self.input_file = self.input_file.set_value(card, FileDatabasePath())
+        input_file = self.input_file.set_value(card, FileDatabasePath())
+        self.input_file = input_file
         dataset_id = str(dataset.id)
-        for other_card in FILE_TO_DATASET:
-            other = self.input_file.get_value(other_card) if other_card != card else None
+        for other_card in {key.strip() for key in FILE_TO_DATASET} - {card}:
+            other = input_file.get_value(other_card)
             if getattr(other, 'resource_id', None) and str(other.resource_id) == dataset_id:
                 return
         if dataset in self.children:
