@@ -725,6 +725,7 @@ def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, f
         # A raster dataset holds GDAL sidecars beside the grid
         ('LANDMAPNAME', ['LU.asc.aux.xml', 'LU.asc', 'LU.prj'], 'Input/LU.asc'),
         ('LANDMAPNAME', ['LU.asc', 'landuse.lan'], 'Input/landuse.lan'),
+        ('SOILTABLENAME', ['notes.txt', 'SOILS.SDT'], 'Input/SOILS.SDT'),  # extension in upper case
         ('SOILMAPNAME', ['soil.prj', 'soil.soi'], 'Input/soil.soi'),
         ('SOILTABLENAME', ['notes.txt', 'soils.sdt'], 'Input/soils.sdt'),
         ('LANDTABLENAME', ['notes.txt', 'landuse.ldt'], 'Input/landuse.ldt'),
@@ -846,6 +847,170 @@ def test_scenario_update_input_file_station_dataset_clears_stale_basename(db_ses
     assert (basename.path, basename.resource_id) == ('', None)
 
     _delete_scenario(db_session, scenario)
+
+
+def _mdf_dataset(db_session, project, files_dir, name='old weather data'):
+    return Dataset.new(
+        session=db_session,
+        name=name,
+        description='',
+        created_by='_staff',
+        project=project,
+        dataset_type=Dataset.DatasetTypes.TRIBS_MDF_HYDROMET_STATION,
+        items=[files_dir / 'datasets' / 'Weather' / 'weatherC1601_2004.mdf'],
+    )
+
+
+def _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir):
+    """A scenario whose HYDROMETBASENAME card points at a linked .mdf dataset, and new station data to link."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    old_data = _mdf_dataset(db_session, scenario.project, files_dir)
+    scenario.link_dataset(old_data, 'HYDROMETBASENAME')
+    db_session.commit()
+    assert old_data in scenario.linked_datasets
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+    return scenario, old_data, stations
+
+
+def _basename(scenario):
+    return scenario.input_file.files_and_pathnames.meteorological_data.HYDROMETBASENAME
+
+
+def _delete_all(db_session, scenario, *datasets):
+    for dataset in {*scenario.get_linked(of_type=Dataset), *datasets}:
+        db_session.delete(dataset)
+    db_session.delete(scenario)
+    db_session.commit()
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_station_dataset_unlinks_the_basename_dataset(db_session, scenario_with_input, files_dir):
+    scenario, old_data, stations = _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir)
+
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    assert _basename(scenario).resource_id is None
+    linked = scenario.linked_datasets
+    assert stations in linked
+    assert old_data not in linked
+
+    _delete_all(db_session, scenario, old_data)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_update_input_file_station_dataset_unlinks_the_basename_dataset(
+    db_session, scenario_with_input, files_dir
+):
+    scenario, old_data, stations = _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir)
+
+    scenario.update_input_file({'HYDROMETSTATIONS': {'resource_id': str(stations.id), 'path': ''}})
+
+    assert _basename(scenario).resource_id is None
+    linked = scenario.linked_datasets
+    assert stations in linked
+    assert old_data not in linked
+
+    _delete_all(db_session, scenario, old_data)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_update_input_file_keeps_a_basename_set_in_the_same_update(
+    db_session, scenario_with_input, files_dir
+):
+    """An update that sets the BASENAME card itself wins, whichever card is handled first."""
+    scenario, old_data, stations = _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir)
+    new_data = _mdf_dataset(db_session, scenario.project, files_dir, name='new weather data')
+
+    scenario.update_input_file({
+        'HYDROMETSTATIONS': {'resource_id': str(stations.id), 'path': ''},
+        'HYDROMETBASENAME': {'resource_id': str(new_data.id), 'path': ''},
+    })
+
+    assert _basename(scenario).resource_id == new_data.id
+    linked = scenario.linked_datasets
+    assert stations in linked
+    assert new_data in linked
+    assert old_data not in linked
+
+    _delete_all(db_session, scenario, old_data)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_update_input_file_keeps_basename_when_update_turns_convertdata_on(
+    db_session, scenario_with_input, files_dir
+):
+    """The CONVERTDATA of the update decides, not the one the scenario had."""
+    scenario, old_data, stations = _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir)
+
+    scenario.update_input_file({
+        'HYDROMETSTATIONS': {'resource_id': str(stations.id), 'path': ''},
+        'CONVERTDATA': 1,
+    })
+
+    assert scenario.input_file.run_options.CONVERTDATA == 1
+    assert _basename(scenario).resource_id == old_data.id
+    assert old_data in scenario.linked_datasets
+
+    _delete_all(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_link_station_dataset_clears_basename_convertdata_does_not_read(
+    db_session, scenario_with_input, files_dir
+):
+    """CONVERTDATA 2 converts rain gauge data: tRIBS reads GAUGEBASENAME, not HYDROMETBASENAME."""
+    scenario, old_data, stations = _scenario_with_basename_dataset(db_session, scenario_with_input, files_dir)
+    scenario.input_file = scenario.input_file.set_value('CONVERTDATA', 2)
+
+    scenario.link_dataset(stations, 'HYDROMETSTATIONS')
+    db_session.commit()
+
+    assert _basename(scenario).resource_id is None
+
+    _delete_all(db_session, scenario, old_data)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_station_dataset_also_on_the_basename_card_stays_linked(db_session, scenario_with_input, files_dir):
+    """Clearing the BASENAME card does not unlink a dataset the STATIONS card points at."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    weather_dir = files_dir / 'datasets' / 'Weather'
+    stations = _station_dataset(
+        db_session, scenario.project, [weather_dir / 'weatherC1601_2004.sdf', weather_dir / 'weatherC1601_2004.mdf']
+    )
+    scenario.link_dataset(stations, 'HYDROMETBASENAME')
+    db_session.commit()
+
+    scenario.update_input_file({'HYDROMETSTATIONS': {'resource_id': str(stations.id), 'path': ''}})
+
+    assert _basename(scenario).resource_id is None
+    assert scenario.input_file.get_value('HYDROMETSTATIONS').resource_id == stations.id
+    assert stations in scenario.linked_datasets
+
+    _delete_all(db_session, scenario)
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_unlink_dataset_keeps_link_while_another_card_uses_it(db_session, scenario_with_input, files_dir):
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    data = _mdf_dataset(db_session, scenario.project, files_dir)
+    scenario.link_dataset(data, 'HYDROMETBASENAME')
+    scenario.link_dataset(data, 'GAUGEBASENAME')
+    db_session.commit()
+
+    scenario.unlink_dataset(data, 'GAUGEBASENAME')
+    db_session.commit()
+    assert data in scenario.linked_datasets
+
+    scenario.unlink_dataset(data, 'HYDROMETBASENAME')
+    db_session.commit()
+    assert data not in scenario.linked_datasets
+
+    _delete_all(db_session, scenario, data)
 
 
 def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
