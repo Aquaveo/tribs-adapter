@@ -285,7 +285,7 @@ def smallbasin_resource_paths():
             'meteorological_variables': {
                 'MINSNTEMP': -27.0,
                 'PRECLAPSE': 0.0,
-                'SNLIQFRAC': 0.6,
+                'SNLIQFRAC': 0.0,
                 'TEMPLAPSE': -0.0065,
                 'TLINKE': 2.0
             },
@@ -599,7 +599,7 @@ def smallbasin_raw_paths():
             'meteorological_variables': {
                 'MINSNTEMP': -27.0,
                 'PRECLAPSE': 0.0,
-                'SNLIQFRAC': 0.6,
+                'SNLIQFRAC': 0.0,
                 'TEMPLAPSE': -0.0065,
                 'TLINKE': 2.0
             },
@@ -913,7 +913,7 @@ def smallbasin_raw_paths_copy_update():
             'meteorological_variables': {
                 'MINSNTEMP': -27.0,
                 'PRECLAPSE': 0.0,
-                'SNLIQFRAC': 0.6,
+                'SNLIQFRAC': 0.0,
                 'TEMPLAPSE': -0.0065,
                 'TLINKE': 2.0
             },
@@ -1000,7 +1000,7 @@ def salas_resource_paths():
                 "PRECLAPSE": 0.0,
                 "SNLIQFRAC": 0.6,
                 "TEMPLAPSE": -0.0065,
-                "TLINKE": 2.0
+                "TLINKE": 2.5
             }
         },
         "run_options": {
@@ -1314,7 +1314,7 @@ def salas_raw_paths():
                 "PRECLAPSE": 0.0,
                 "SNLIQFRAC": 0.6,
                 "TEMPLAPSE": -0.0065,
-                "TLINKE": 2.0
+                "TLINKE": 2.5
             }
         },
         "run_options": {
@@ -1628,7 +1628,7 @@ def salas_raw_paths_copy_update():
                 "PRECLAPSE": 0.0,
                 "SNLIQFRAC": 0.6,
                 "TEMPLAPSE": -0.0065,
-                "TLINKE": 2.0
+                "TLINKE": 2.5
             }
         },
         "run_options": {
