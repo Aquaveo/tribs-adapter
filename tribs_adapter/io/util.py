@@ -96,7 +96,10 @@ def relink_station_data_files(sdf_path: Path | str, folder: str, model_root: Pat
             continue
         if model_root is not None:
             root = Path(model_root)
-            if (root / data_path).is_file() or not (root / relinked).is_file():
+            # An absolute path is another system's, even if a file happens to be there on this one
+            is_absolute = data_path.startswith(('/', '\\')) or re.match(r'[A-Za-z]:', data_path) is not None
+            resolves = not is_absolute and (root / data_path).is_file()
+            if resolves or not (root / relinked).is_file():
                 continue
         lines[i] = f'{station_id} {relinked} {rest}'
         changed += 1
