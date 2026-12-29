@@ -386,7 +386,7 @@ def test_TimeVariables_STARTDATE_defaults_to_none():
 def test_tRIBSInput_from_input_file_blank_startdate(input_files_dir, tmp_path):
     t = tRIBSInput.from_input_file(_blank_startdate_input_file(input_files_dir, tmp_path))
 
-    # copy_update rebuilds the model from its dump, as a stored scenario is: STARTDATE stays unset
+    # copy_update rebuilds the model from its dump, as a stored scenario is: STARTDATE stays None
     updated = t.copy_update({'RUNTIME': 24.0})
 
     assert t.run_parameters.time_variables.STARTDATE is None
