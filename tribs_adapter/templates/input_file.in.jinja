@@ -25,8 +25,8 @@
 ## Time Variables  
 ## --------------           
 
-STARTDATE:      Starting time 			 	 (MM/DD/YYYY/HH)
-{% if run_parameters.time_variables.STARTDATE %}{{ run_parameters.time_variables.STARTDATE.strftime('%m/%d/%Y/%H') }}{% endif %}
+STARTDATE:      Starting time 			 	 (MM/DD/YYYY/HH/MM)
+{% if run_parameters.time_variables.STARTDATE %}{{ run_parameters.time_variables.STARTDATE.strftime('%m/%d/%Y/%H/%M') }}{% endif %}
 
 RUNTIME:     	Run duration				 (hours)
 {{ run_parameters.time_variables.RUNTIME }}
@@ -191,6 +191,24 @@ OPTLUINTERP:	Option for interpolation of land cover
 OPTPERCOLATION: Option for channel percolation losses
 {{ run_options.OPTPERCOLATION.value }}
 
+CHANNELCONDUCTIVITY: Conductivity in channel for all methods (mm/hr)
+{{ modes.channel_transmission_losses.CHANNELCONDUCTIVITY }}
+
+TRANSIENTCONDUCTIVITY: Conductivity in channel during transient period (mm/hr)
+{{ modes.channel_transmission_losses.TRANSIENTCONDUCTIVITY }}
+
+TRANSIENTTIME: Time until transient period ends (hours)
+{{ modes.channel_transmission_losses.TRANSIENTTIME }}
+
+CHANNELPOROSITY: Porosity in channel
+{{ modes.channel_transmission_losses.CHANNELPOROSITY }}
+
+CHANPOREINDEX: Pore index in channel
+{{ modes.channel_transmission_losses.CHANPOREINDEX }}
+
+CHANPSIB: Matric potential in channel
+{{ modes.channel_transmission_losses.CHANPSIB }}
+
 GFLUXOPTION: 	Option for ground heat flux
 {{ run_options.GFLUXOPTION.value }}
 
@@ -217,6 +235,12 @@ OPTRUNON:	Option of runon in overland flow paths
 
 OPTRESERVOIR: 
 {{ run_options.OPTRESERVOIR.value }}
+
+RESPOLYGONID: File of node IDs representing reservoirs
+{{ files_and_pathnames.reservoir_data.RESPOLYGONID.path }}
+
+RESDATA: File of elevation-discharge-storage information for each type of reservoir
+{{ files_and_pathnames.reservoir_data.RESDATA.path }}
 
 OPTSOILTYPE:
 {{ run_options.OPTSOILTYPE.value }}
