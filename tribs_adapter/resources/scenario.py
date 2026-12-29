@@ -374,7 +374,7 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         if basename.resource_id and str(basename.resource_id) != str(dataset.id):
             from .dataset import Dataset
             old_dataset = object_session(self).query(Dataset).get(basename.resource_id)
-            if old_dataset is not None and old_dataset in self.children:
+            if old_dataset is not None:
                 self.unlink_dataset(old_dataset, basename_card)
         self.input_file = self.input_file.set_value(basename_card, FileDatabasePath())
         return True
@@ -471,7 +471,8 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
     def unlink_dataset(self, dataset: Dataset, card: str):  # noqa: F821
         """Clear the card and unlink the given Dataset from this Scenario.
 
-        The link is kept while another card still points at the dataset.
+        The link is kept while another card still points at the dataset. A dataset that is not linked only has its
+        card cleared.
         """
         self.input_file = self.input_file.set_value(card, FileDatabasePath())
         dataset_id = str(dataset.id)
@@ -479,7 +480,8 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
             other = self.input_file.get_value(other_card) if other_card != card else None
             if getattr(other, 'resource_id', None) and str(other.resource_id) == dataset_id:
                 return
-        self.remove_link(dataset)
+        if dataset in self.children:
+            self.remove_link(dataset)
 
     def update_input_file(self, update: dict):
         """Update the input file with a sparse dictionary representation of the input file.

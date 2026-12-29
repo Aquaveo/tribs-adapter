@@ -1013,6 +1013,26 @@ def test_scenario_unlink_dataset_keeps_link_while_another_card_uses_it(db_sessio
     _delete_all(db_session, scenario, data)
 
 
+@pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_unlink_dataset_that_is_not_linked_clears_the_card(db_session, scenario_with_input, files_dir):
+    """A card can name a dataset whose link is gone: editing a dataset removes its links, not the cards."""
+    scenario = scenario_with_input(files_dir / 'models' / 'salas' / 'salas.in')
+    data = _mdf_dataset(db_session, scenario.project, files_dir)
+    scenario.link_dataset(data, 'HYDROMETBASENAME')
+    db_session.commit()
+    scenario.remove_link(data)
+    db_session.commit()
+    assert _basename(scenario).resource_id == data.id
+
+    scenario.unlink_dataset(data, 'HYDROMETBASENAME')
+    db_session.commit()
+
+    assert _basename(scenario).resource_id is None
+    assert data not in scenario.linked_datasets
+
+    _delete_all(db_session, scenario, data)
+
+
 def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
     scenario = scenario_with_input_file  # SRID 32613; the TIN has 26913
 
