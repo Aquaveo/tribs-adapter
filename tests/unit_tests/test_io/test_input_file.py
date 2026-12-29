@@ -1,5 +1,6 @@
 import datetime
 import json
+from pathlib import Path
 
 from pydantic import BaseModel
 import pytest
@@ -7,6 +8,7 @@ from pytest_unordered import unordered
 
 from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection, TimeVariables
 from tribs_adapter.io.options import OptMeshInput, OptIntercept
+from tribs_adapter.io.util import IN_CARD_PROG, datetime_from_str
 
 
 def compare_file_contents(out_file, expected_file):
@@ -382,6 +384,70 @@ def test_tRIBSInput_from_flat_dict_reads_meteorological_variables(tmp_path):
     # And they survive a write and a second read
     reread = tRIBSInput.from_input_file(t.to_input_file(tmp_path / 'met.in'))
     assert reread.run_parameters.meteorological_variables == t.run_parameters.meteorological_variables
+
+
+def _cards_with_values(path):
+    """Every card of a control file with its value line (blank included), in file order."""
+    lines = Path(path).read_text().splitlines()
+    cards = {}
+    for i, line in enumerate(lines):
+        match = IN_CARD_PROG.match(line)
+        if match and f'{match.group("card")}:' in line:
+            cards[match.group('card')] = lines[i + 1].strip() if i + 1 < len(lines) else ''
+    return cards
+
+
+def _same_card_value(source, written):
+    """Whether two card values are the same number, date or text."""
+    if source == written:
+        return True
+    try:
+        return float(source) == float(written)
+    except ValueError:
+        return datetime_from_str(source) == datetime_from_str(written)
+
+
+@pytest.mark.parametrize(
+    "input_file", [
+        'input_files/salas.in',
+        'input_files/smallbasin.in',
+        'models/examplebasin/examplebasin.in',
+    ]
+)
+def test_tRIBSInput_round_trip_keeps_every_card(input_file, files_dir, tmp_path):
+    """Reading a control file and writing it back keeps every card, and every value that was set."""
+    source = _cards_with_values(files_dir / input_file)
+
+    written_path = tRIBSInput.from_input_file(files_dir / input_file).to_input_file(tmp_path / 'written.in')
+
+    written = _cards_with_values(written_path)
+    assert set(source) - set(written) == set()
+    # A card left blank in the source is written with the model default
+    changed = {
+        card: (value, written[card])
+        for card, value in source.items() if value and not _same_card_value(value, written[card])
+    }
+    assert changed == {}
+
+
+def test_tRIBSInput_round_trip_channel_and_reservoir_cards(tmp_path):
+    """The channel transmission loss and reservoir cards, and the minutes of STARTDATE, are read and written."""
+    cards = {
+        'STARTDATE': '01/01/2020/06/30',
+        'CHANNELCONDUCTIVITY': '1.5',
+        'TRANSIENTCONDUCTIVITY': '2.5',
+        'TRANSIENTTIME': '3.0',
+        'CHANNELPOROSITY': '0.4',
+        'CHANPOREINDEX': '0.2',
+        'CHANPSIB': '-100.0',
+        'RESPOLYGONID': 'Input/res_polygon_id.dat',
+        'RESDATA': 'Input/res_data.dat',
+    }
+
+    written_path = tRIBSInput.from_flat_dict(cards, 'cards.in').to_input_file(tmp_path / 'cards.in')
+
+    written = _cards_with_values(written_path)
+    assert {card: written.get(card) for card in cards} == cards
 
 
 def _blank_startdate_input_file(input_files_dir, tmp_path):

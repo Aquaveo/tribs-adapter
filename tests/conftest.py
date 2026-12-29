@@ -201,6 +201,14 @@ def smallbasin_resource_paths():
             }
         },
         'modes': {
+            'channel_transmission_losses': {
+                'CHANNELCONDUCTIVITY': 0.0,
+                'TRANSIENTCONDUCTIVITY': 0.0,
+                'TRANSIENTTIME': 0.0,
+                'CHANNELPOROSITY': 0.0,
+                'CHANPOREINDEX': 0.0,
+                'CHANPSIB': 0.0,
+            },
             'parallel': {
                 'GRAPHFILE': {
                     'file_collection_paths': [],
@@ -515,6 +523,14 @@ def smallbasin_raw_paths():
             }
         },
         'modes': {
+            'channel_transmission_losses': {
+                'CHANNELCONDUCTIVITY': 0.0,
+                'TRANSIENTCONDUCTIVITY': 0.0,
+                'TRANSIENTTIME': 0.0,
+                'CHANNELPOROSITY': 0.0,
+                'CHANPOREINDEX': 0.0,
+                'CHANPSIB': 0.0,
+            },
             'parallel': {
                 'GRAPHFILE': {
                     'file_collection_paths': [],
@@ -829,6 +845,14 @@ def smallbasin_raw_paths_copy_update():
             }
         },
         'modes': {
+            'channel_transmission_losses': {
+                'CHANNELCONDUCTIVITY': 0.0,
+                'TRANSIENTCONDUCTIVITY': 0.0,
+                'TRANSIENTTIME': 0.0,
+                'CHANNELPOROSITY': 0.0,
+                'CHANPOREINDEX': 0.0,
+                'CHANPSIB': 0.0,
+            },
             'parallel': {
                 'GRAPHFILE': {
                     'file_collection_paths': [],
@@ -1235,6 +1259,14 @@ def salas_resource_paths():
                     'resource_id': None,
                 },
             },
+            "channel_transmission_losses": {
+                "CHANNELCONDUCTIVITY": 0.0,
+                "TRANSIENTCONDUCTIVITY": 0.0,
+                "TRANSIENTTIME": 0.0,
+                "CHANNELPOROSITY": 0.0,
+                "CHANPOREINDEX": 0.0,
+                "CHANPSIB": 0.0,
+            },
             "parallel": {
                 "GRAPHFILE": {
                     'file_collection_paths': [],
@@ -1549,6 +1581,14 @@ def salas_raw_paths():
                     'resource_id': None,
                 },
             },
+            "channel_transmission_losses": {
+                "CHANNELCONDUCTIVITY": 0.0,
+                "TRANSIENTCONDUCTIVITY": 0.0,
+                "TRANSIENTTIME": 0.0,
+                "CHANNELPOROSITY": 0.0,
+                "CHANPOREINDEX": 0.0,
+                "CHANPSIB": 0.0,
+            },
             "parallel": {
                 "GRAPHFILE": {
                     'file_collection_paths': [],
@@ -1862,6 +1902,14 @@ def salas_raw_paths_copy_update():
                     'path': 'Input/pramsWG.T',
                     'resource_id': None,
                 },
+            },
+            "channel_transmission_losses": {
+                "CHANNELCONDUCTIVITY": 0.0,
+                "TRANSIENTCONDUCTIVITY": 0.0,
+                "TRANSIENTTIME": 0.0,
+                "CHANNELPOROSITY": 0.0,
+                "CHANPOREINDEX": 0.0,
+                "CHANPSIB": 0.0,
             },
             "parallel": {
                 "GRAPHFILE": {
