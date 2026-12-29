@@ -7,6 +7,7 @@
 ********************************************************************************
 """
 import os
+import math
 from pathlib import Path
 from pytRIBS.classes import Soil
 import pandas as pd
@@ -32,32 +33,71 @@ TEXTURE_PARAMETERS = {
 TEXTURE_COLUMN = 'Soil Texture Class'
 
 
-def read_soil_table(file_path, textures_by_id=None):
+def _header(file_path):
+    """The number of soil classes and of columns the first line of a soil table declares."""
+    with open(file_path) as f:
+        header = f.readline().split()
+    try:
+        num_types, num_params = int(header[0]), int(header[1])
+    except (IndexError, ValueError):
+        raise ValueError(f'Soil table "{Path(file_path).name}" does not start with a class and a column count.')
+    if num_params not in (SOIL_TABLE_COLUMNS, SOIL_TABLE_COLUMNS + 1):
+        raise ValueError(f'Soil table "{Path(file_path).name}" has {num_params} columns; expected 12.')
+    return num_types, num_params
+
+
+def read_soil_table(file_path, textures=None):
     """
     Read a soil table (.sdt), with or without a texture class name as a 13th column.
 
     Args:
         file_path: Path to the .sdt file.
-        textures_by_id (dict): texture class name by soil class ID, for a table without the texture column.
+        textures (dict): texture class name by soil class ID, for a table without the texture column.
 
     Raises:
-        ValueError: If the table does not have 12 or 13 columns.
+        ValueError: If the table does not have 12 or 13 columns, or not the rows its first line declares.
 
     Returns:
         list[dict]: one dict per soil class, with the .sdt parameters as text and its "Texture".
     """
-    with open(file_path) as f:
-        num_params = int(f.readline().split()[1])
-    if num_params not in (SOIL_TABLE_COLUMNS, SOIL_TABLE_COLUMNS + 1):
-        raise ValueError(f'Soil table "{Path(file_path).name}" has {num_params} columns; expected 12.')
-
+    num_types, num_params = _header(file_path)
     has_textures = num_params > SOIL_TABLE_COLUMNS
     rows = Soil().read_soil_table(textures=has_textures, file_path=str(file_path))
+    # pytRIBS leaves out a row it cannot read; writing the table back would then lose that class
+    if rows is None or len(rows) != num_types:
+        raise ValueError(
+            f'Soil table "{Path(file_path).name}" declares {num_types} classes but {len(rows or [])} rows could be '
+            f'read.'
+        )
     if not has_textures:
-        textures_by_id = textures_by_id or {}
+        textures = textures or {}
         for row in rows:
-            row['Texture'] = textures_by_id.get(str(row['ID']), f'class {row["ID"]}')
+            row['Texture'] = textures.get(str(row['ID']), f'class {row["ID"]}')
     return rows
+
+
+def stored_or_file_textures(file_path, stored=None):
+    """
+    The texture class name of each soil class: the stored ones, or those of a table that still has them.
+
+    Args:
+        file_path: Path to the .sdt file.
+        stored (dict): texture class name by soil class ID, as Run Rosetta3 keeps it on the workflow.
+
+    Raises:
+        ValueError: If there are no stored names and the table has no texture column to take them from.
+
+    Returns:
+        dict: texture class name by soil class ID.
+    """
+    if stored:
+        return stored
+    if _header(file_path)[1] <= SOIL_TABLE_COLUMNS:
+        raise ValueError(
+            f'The texture class names of soil table "{Path(file_path).name}" are not known. Run the "Run Rosetta3" '
+            f'step again.'
+        )
+    return textures_by_id(read_soil_table(file_path))
 
 
 def write_soil_table(rows, file_path):
@@ -85,31 +125,37 @@ def texture_parameter_rows(rows):
     return table_rows
 
 
-def update_soil_table(file_path, table, textures_by_id=None):
+def update_soil_table(file_path, table, textures=None):
     """
     Write the values of the Enter Texture Parameters table into a soil table (.sdt).
 
     Args:
         file_path: Path to the .sdt file, rewritten in place with 12 columns.
         table (dict): column name -> list of values, one per texture class, as the table step saves it.
-        textures_by_id (dict): texture class name by soil class ID, for a table without the texture column.
+        textures (dict): texture class name by soil class ID, for a table without the texture column.
 
     Raises:
-        ValueError: If a value is not a number.
+        ValueError: If a soil class has no row in the table, or a value is not a finite number. The file is then
+            left as it was.
 
     Returns:
         list[str]: a warning for each value of 0 that tRIBS would run with.
     """
-    rows = read_soil_table(file_path, textures_by_id)
+    rows = read_soil_table(file_path, textures)
     warnings = []
     for row in rows:
         if row['Texture'] not in table[TEXTURE_COLUMN]:
-            continue
+            raise ValueError(
+                f'Soil class {row["ID"]} has texture class "{row["Texture"]}", which is not in the table of texture '
+                f'parameters ({", ".join(map(str, table[TEXTURE_COLUMN]))}).'
+            )
         idx = table[TEXTURE_COLUMN].index(row['Texture'])
         for column, (parameter, _) in TEXTURE_PARAMETERS.items():
             try:
                 value = float(table[column][idx])
             except (TypeError, ValueError):
+                value = math.nan
+            if not math.isfinite(value):
                 raise ValueError(
                     f'{column} of texture class "{row["Texture"]}" is not a number: {table[column][idx]!r}.'
                 )
