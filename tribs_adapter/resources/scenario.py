@@ -9,7 +9,7 @@ from tethysext.atcore.models.app_users import Resource
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath
-from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
 
 log = logging.getLogger(__name__)
@@ -325,6 +325,27 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
         # fdp.path = self.validate_link_dataset_path(fdp, card)
         self.input_file = self.input_file.set_value(card, fdp)
 
+    @staticmethod
+    def _file_for_card(files: list[str], card: str) -> str:
+        """The file of a dataset that the given card points to.
+
+        Args:
+            files: The dataset's files; not empty.
+            card: The control file card the dataset is linked to.
+
+        Returns:
+            The first file, by name, with one of the card's expected extensions, taking the extensions in their
+            order of preference (FILE_TO_DATASET). When none has one: the first file that is not a metadata or
+            sidecar file (.prj, .aux.xml, ...), or the first file of all.
+        """
+        files = sorted(files)  # a file collection lists its files in no particular order
+        for extension in FILE_TO_DATASET.get(card, {}).get('file_extensions', []):
+            for file in files:
+                if Path(file).suffix == extension:
+                    return file
+        data_files = raster_data_files(files)
+        return data_files[0] if data_files else files[0]
+
     def validate_link_dataset_path(self, dataset: Dataset, card: str):  # noqa: F821
         """Update the path on the FileDatabasePath when linking."""
         path = ''
@@ -351,19 +372,12 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                     else:
                         path = str(Path('Rain') / Path(file).name)
         elif card in ["POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE"]:
-            # Get the name of the first file, store in Input directory
-            path = str(Path('Input') / Path(files[0]).name)
+            # The file the card expects (a TIN dataset also holds .nodes and .reach files, a raster dataset its
+            # .prj and .aux.xml sidecars), stored in the Input directory
+            path = str(Path('Input') / Path(self._file_for_card(files, card)).name)
         elif card == "GWATERFILE":
             for file in files:
                 if Path(file).suffix == '.iwt':
-                    path = str(Path('Input') / Path(file).name)
-        elif card == "SOILMAPNAME":
-            for file in files:
-                if Path(file).suffix == '.soi':
-                    path = str(Path('Input') / Path(file).name)
-        elif card == "LANDMAPNAME":
-            for file in files:
-                if Path(file).suffix == '.lan':
                     path = str(Path('Input') / Path(file).name)
         elif card in ["LUGRID", "SCGRID"]:
             # Look for file with the .gdf extension, store in Input direcotry
