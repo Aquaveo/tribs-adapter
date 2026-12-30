@@ -10,15 +10,16 @@
 import os
 import shutil
 
-from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tribs_adapter.io.input_file import FileDatabasePathCollection
 from tribs_adapter.io.util import relink_station_files
 from tribs_adapter.resources import Dataset
+from tribs_adapter.workflows.job import workflow_step_job_that_stops_the_dag
 from tribs_adapter.workflows.run_simulation.run_period import DATE_FORMAT, resolve_run_period, station_data_period
 from tribs_adapter.workflows.utilities import safe_str, get_tribspar_executable_path
 
 
-@workflow_step_job
+# A failed assembly must stop the DAG: the next job runs tRIBS on the model this one makes
+@workflow_step_job_that_stops_the_dag
 def main(
     resource_db_session, model_db_session, resource, workflow, step, gs_private_url, gs_public_url, resource_class,
     workflow_class, params_json, params_file, cmd_args, extra_args
