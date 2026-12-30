@@ -581,6 +581,36 @@ def test_scenario_export_lugrid(db_session, scenario_with_input, files_dir, tmp_
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')
+def test_scenario_export_lugrid_without_startdate(db_session, scenario_with_input, files_dir, tmp_path):
+    """With STARTDATE blank, the LUGRID grids keep their names (there is no date to add) and the export succeeds."""
+    model_root = tmp_path / 'model'
+    shutil.copytree(files_dir / 'models' / 'salas_issues', model_root)
+    land_cover_dir = model_root / 'LandCover'
+    (land_cover_dir / 'LA.asc').write_text('ncols 1\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\n1\n')
+    with (land_cover_dir / 'salas.gdf').open('a') as f:
+        f.write('LA LandCover/LA asc\n')
+    input_file = model_root / 'salas_issues.in'
+    input_file.write_text(input_file.read_text().replace('\n06/01/2004/00\n', '\n\n', 1))
+
+    scenario = scenario_with_input(input_file)
+    assert scenario.input_file.run_parameters.time_variables.STARTDATE is None
+
+    out_dir = tmp_path / 'out'
+    scenario.export(out_dir)
+
+    exported = sorted(p.name for p in (out_dir / 'LandCover').iterdir())
+    assert 'LA.asc' in exported
+    lines = (out_dir / 'salas_issues.in').read_text().splitlines()
+    card_index = next(i for i, line in enumerate(lines) if line.startswith('STARTDATE:'))
+    assert lines[card_index + 1] == ''
+
+    for dataset in scenario.get_linked(of_type=Dataset):
+        db_session.delete(dataset)
+    db_session.delete(scenario)
+    db_session.commit()
+
+
+@pytest.mark.filterwarnings('ignore::UserWarning')
 def test_scenario_export_creates_missing_directory(scenario_with_input, files_dir, tmp_path):
     input_file_path = files_dir / 'models' / 'salas' / 'salas.in'
 

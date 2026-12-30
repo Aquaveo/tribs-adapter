@@ -234,11 +234,19 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                 # Append STARTDATE to LUGRID files before extension
                 if card == 'LUGRID':
                     # tRIBS expects land-use grids named <prefix><STARTDATE>.asc, e.g. LA0928202400.asc
-                    startdate = tribs_input.run_parameters.time_variables.STARTDATE.strftime('%m%d%Y%H')
+                    startdate = tribs_input.run_parameters.time_variables.STARTDATE
+                    if startdate is None:
+                        # Run Simulation sets STARTDATE from the rain and weather data before it exports
+                        log.warning(
+                            f'Scenario {self.id} has no STARTDATE: the LUGRID grids are exported without the date '
+                            f'tRIBS expects in their names.'
+                        )
                     for file in dataset.file_collection_client.files:
                         exported = export_dir / file
-                        if file.endswith('.asc'):
-                            exported.rename(exported.with_name(f'{exported.name[:2]}{startdate}.asc'))
+                        if file.endswith('.asc') and startdate is not None:
+                            exported.rename(
+                                exported.with_name(f'{exported.name[:2]}{startdate.strftime("%m%d%Y%H")}.asc')
+                            )
                         elif file.endswith('.aux.xml'):
                             exported.unlink()
 

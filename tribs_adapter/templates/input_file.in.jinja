@@ -26,7 +26,7 @@
 ## --------------           
 
 STARTDATE:      Starting time 			 	 (MM/DD/YYYY/HH)
-{{ run_parameters.time_variables.STARTDATE.strftime('%m/%d/%Y/%H') }}
+{% if run_parameters.time_variables.STARTDATE %}{{ run_parameters.time_variables.STARTDATE.strftime('%m/%d/%Y/%H') }}{% endif %}
 
 RUNTIME:     	Run duration				 (hours)
 {{ run_parameters.time_variables.RUNTIME }}

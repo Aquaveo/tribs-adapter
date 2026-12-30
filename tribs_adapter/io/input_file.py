@@ -65,7 +65,9 @@ class FileDatabasePathCollection(BaseModel):
 
 
 class TimeVariables(BaseModel):
-    STARTDATE: TribsDatetime | None = datetime.now()
+    # None when the control file leaves STARTDATE blank: Run Simulation then starts the run with the rain and weather
+    # data (see ``resolve_run_period``).
+    STARTDATE: TribsDatetime | None = None
     RUNTIME: float = 1440.0
     TIMESTEP: float = 3.75
     GWSTEP: float = 30.0
@@ -285,7 +287,9 @@ class tRIBSInput(BaseModel):
     def from_flat_dict(cls, flat_dict: dict[str, Any], input_file_name: str) -> "tRIBSInput":
         """Create a new tRIBSInput instance from the given flat dictionary of tRIBS Model Input File data."""
         # Run Parameters
-        time_variables = TimeVariables(**flat_dict)
+        # STARTDATE is passed even when the control file leaves it blank, so it counts as a set field and
+        # set_value can give it a date on a model read straight from a control file.
+        time_variables = TimeVariables(**{'STARTDATE': None, **flat_dict})
         routing_variables = RoutingVariables(**flat_dict)
         run_parameters = RunParameters(time_variables=time_variables, routing_variables=routing_variables)
 

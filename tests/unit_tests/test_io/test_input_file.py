@@ -5,7 +5,7 @@ from pydantic import BaseModel
 import pytest
 from pytest_unordered import unordered
 
-from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection
+from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath, FileDatabasePathCollection, TimeVariables
 from tribs_adapter.io.options import OptMeshInput, OptIntercept
 
 
@@ -368,6 +368,47 @@ def test_tRIBSInput_copy_update(request, input_file, expected_fixture, input_fil
     assert u is not t
     p = u.model_dump()
     assert p == expected
+
+
+def _blank_startdate_input_file(input_files_dir, tmp_path):
+    """A copy of salas.in with the STARTDATE value line left empty."""
+    text = (input_files_dir / 'salas.in').read_text()
+    assert '\n06/01/2004/00\n' in text
+    blank = tmp_path / 'blank_startdate.in'
+    blank.write_text(text.replace('\n06/01/2004/00\n', '\n\n', 1))
+    return blank
+
+
+def test_TimeVariables_STARTDATE_defaults_to_none():
+    assert TimeVariables().STARTDATE is None
+
+
+def test_tRIBSInput_from_input_file_blank_startdate(input_files_dir, tmp_path):
+    t = tRIBSInput.from_input_file(_blank_startdate_input_file(input_files_dir, tmp_path))
+
+    # copy_update rebuilds the model from its dump, as a stored scenario is: STARTDATE stays None
+    updated = t.copy_update({'RUNTIME': 24.0})
+
+    assert t.run_parameters.time_variables.STARTDATE is None
+    assert updated.run_parameters.time_variables.STARTDATE is None
+
+
+def test_tRIBSInput_set_value_blank_startdate(input_files_dir, tmp_path):
+    """A STARTDATE left blank in the control file can still be set, as Run Simulation does from the data."""
+    t = tRIBSInput.from_input_file(_blank_startdate_input_file(input_files_dir, tmp_path))
+
+    t.set_value('STARTDATE', datetime.datetime(2021, 7, 20))
+
+    assert t.run_parameters.time_variables.STARTDATE == datetime.datetime(2021, 7, 20)
+
+
+def test_tRIBSInput_to_input_file_blank_startdate(input_files_dir, tmp_path):
+    t = tRIBSInput.from_input_file(_blank_startdate_input_file(input_files_dir, tmp_path))
+
+    lines = t.to_input_file(tmp_path / 'out').read_text().splitlines()
+
+    card_index = next(i for i, line in enumerate(lines) if line.startswith('STARTDATE:'))
+    assert lines[card_index + 1] == ''
 
 
 def test_tRIBSInput_set_value(input_files_dir):
