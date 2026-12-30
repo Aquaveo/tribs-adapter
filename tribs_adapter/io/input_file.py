@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Generator, Tuple
 import warnings
 
-from pydantic import UUID4, BaseModel, BeforeValidator, model_validator
+from pydantic import UUID4, AfterValidator, BaseModel, BeforeValidator, model_validator
 from strenum import StrEnum  # TODO: Replace with built-in StrEnum when upgrade to >= Python 3.11
 from typing_extensions import Annotated
 
@@ -20,7 +20,13 @@ from tribs_adapter.io.util import datetime_from_str, parse_in_file
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 
 # Supporting Types and Models ---------------------------------------------------------------------------------------- #
-TribsDatetime = Annotated[datetime, BeforeValidator(lambda v: datetime_from_str(v))]
+# tRIBS dates have no time zone. datetime_from_str drops one from the forms it reads; the second validator drops one
+# from a value that pydantic reads by itself, such as a Unix timestamp, which it takes as UTC.
+TribsDatetime = Annotated[
+    datetime,
+    BeforeValidator(lambda v: datetime_from_str(v)),
+    AfterValidator(lambda v: v.replace(tzinfo=None)),
+]
 
 
 class FileDatabasePath(BaseModel):

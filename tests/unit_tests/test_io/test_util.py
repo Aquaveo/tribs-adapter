@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from tribs_adapter.io.util import (
     datetime_from_str, parse_in_file, relink_station_data_files, relink_station_files
 )
@@ -18,6 +18,9 @@ from tribs_adapter.io.util import (
         ('2004-06-01T07:00:00+00:00', datetime(2004, 6, 1, 7, 0)),
         ('2004-06-01', datetime(2004, 6, 1)),
         (datetime(2004, 6, 1, 7, tzinfo=timezone.utc), datetime(2004, 6, 1, 7)),
+        # the time is kept as it is written, not converted to UTC
+        ('2004-06-01T00:30:00-07:00', datetime(2004, 6, 1, 0, 30)),
+        (datetime(2004, 6, 1, 0, 30, tzinfo=timezone(timedelta(hours=-7))), datetime(2004, 6, 1, 0, 30)),
         ('not a date', 'not a date'),
         (None, None),
     ]
