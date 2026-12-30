@@ -7,13 +7,24 @@ IN_CARD_PATTERN = "^(?![#]+)(?P<card>[A-Z0-9]+):?.*$"
 IN_CARD_PROG = re.compile(IN_CARD_PATTERN)
 
 
-def datetime_from_str(s: str) -> datetime | str:
-    """Parse tRIBS datetime strings into datetime object."""
+def datetime_from_str(s: str | datetime) -> datetime | str:
+    """Parse a tRIBS or ISO 8601 date string into a datetime without a time zone.
+
+    tRIBS dates have no time zone: STARTDATE is compared with the times in the rain and weather files as written.
+    A time zone on the value, such as the Z a browser adds, is dropped and the time kept as given.
+    """
+    if isinstance(s, datetime):
+        return s.replace(tzinfo=None)
     if not isinstance(s, str):
         return s
 
     c = s.count("/")
-    if c <= 1:
+    if c == 0:
+        try:
+            return datetime.fromisoformat(s.strip()).replace(tzinfo=None)
+        except ValueError:
+            return s
+    elif c == 1:
         return s
     elif c == 2:
         return datetime.strptime(s, "%m/%d/%Y")

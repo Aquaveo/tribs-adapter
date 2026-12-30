@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tribs_adapter.io.input_file import tRIBSInput
 from tribs_adapter.workflows.run_simulation.run_period import (
     RunPeriod, read_mdf_period, resolve_run_period, station_data_period
 )
@@ -150,3 +151,18 @@ def test_station_data_period_refuses_a_dataset_without_mdf_files(tmp_path):
 
     with pytest.raises(ValueError, match='HYDROMETSTATIONS dataset of scenario "CF1" has no .mdf file'):
         station_data_period(session, scenario)
+
+
+def test_a_startdate_saved_with_a_time_zone_can_be_compared_with_the_data():
+    """Model Control used to send STARTDATE with a Z; the scenario's value has no time zone, like the data's."""
+    input_file = tRIBSInput().copy_update(
+        {'run_parameters': {'time_variables': {'STARTDATE': '2021-07-21T00:00:00.000Z', 'RUNTIME': 24}}}
+    )
+    time_variables = input_file.run_parameters.time_variables
+
+    period = resolve_run_period(
+        time_variables.STARTDATE, time_variables.RUNTIME, datetime(2021, 7, 20), datetime(2021, 7, 27)
+    )
+
+    assert period.startdate == datetime(2021, 7, 21)
+    assert input_file.model_dump(mode='json')['run_parameters']['time_variables']['STARTDATE'] == '2021-07-21T00:00:00'

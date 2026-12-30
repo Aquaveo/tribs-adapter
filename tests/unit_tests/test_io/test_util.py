@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime
+from datetime import datetime, timezone
 from tribs_adapter.io.util import (
     datetime_from_str, parse_in_file, relink_station_data_files, relink_station_files
 )
@@ -12,10 +12,21 @@ from tribs_adapter.io.util import (
         ('06/01/2004', datetime(2004, 6, 1)),
         ('06/01/2004/00', datetime(2004, 6, 1, 0)),
         ('06/01/2004/00/30', datetime(2004, 6, 1, 0, 30)),
+        # ISO 8601, as the app's forms and stored scenarios give it; a time zone is dropped
+        ('2004-06-01T00:30:00', datetime(2004, 6, 1, 0, 30)),
+        ('2004-06-01T07:00:00.000Z', datetime(2004, 6, 1, 7, 0)),
+        ('2004-06-01T07:00:00+00:00', datetime(2004, 6, 1, 7, 0)),
+        ('2004-06-01', datetime(2004, 6, 1)),
+        (datetime(2004, 6, 1, 7, tzinfo=timezone.utc), datetime(2004, 6, 1, 7)),
+        ('not a date', 'not a date'),
+        (None, None),
     ]
 )
 def test_datetime_from_str(s, expected):
-    assert datetime_from_str(s) == expected
+    result = datetime_from_str(s)
+
+    assert result == expected
+    assert getattr(result, 'tzinfo', None) is None
 
 
 def test_parse_in_file(input_files_dir):
