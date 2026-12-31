@@ -128,6 +128,56 @@ def build_ldt_dataframe(land_use_params):
     return df
 
 
+def renumber_land_use_classes(array, source_ids, nodata=None):
+    """
+    Number the land use classes of a raster 1..N, in the order of their rows in the .ldt table.
+
+    tRIBS reads the land use grid as row numbers of the .ldt table, so the grid cannot hold the ids of the source
+    data (e.g. LandFire 7024, 7025).
+
+    Args:
+        array (np.ndarray): the land use raster band, holding the source class ids.
+        source_ids (list[int]): the source class id of each .ldt row, in row order.
+        nodata: the raster's nodata value, or None if it has none. Nodata cells are kept.
+
+    Raises:
+        ValueError: If two rows have the same source id, the raster has a class with no row, or the nodata value
+            is one of the new class numbers.
+
+    Returns:
+        np.ndarray: the raster with each source id replaced by its row number, starting at 1.
+    """
+    source_ids = [int(source_id) for source_id in source_ids]
+    if len(set(source_ids)) != len(source_ids):
+        raise ValueError(f"Land use table has more than one row for a class: {source_ids}.")
+
+    if nodata is not None and 1 <= nodata <= len(source_ids):
+        raise ValueError(
+            f"LU raster nodata value {nodata:g} is also one of the class numbers 1 to {len(source_ids)}. "
+            f"Give the raster another nodata value."
+        )
+
+    is_data = np.ones(array.shape, dtype=bool) if nodata is None else array != nodata
+    without_row = sorted(set(np.unique(array[is_data]).tolist()) - set(source_ids))
+    if without_row:
+        raise ValueError(f"LU raster has classes with no row in the land use table: {without_row}.")
+
+    renumbered = array.copy()
+    for number, source_id in enumerate(source_ids, start=1):
+        renumbered[is_data & (array == source_id)] = number
+    return renumbered
+
+
+def describe_class_numbers(source_ids):
+    """
+    Text listing which source class each land use class number stands for, e.g. "1 = 7024, 2 = 7025".
+
+    Args:
+        source_ids (list[int]): the source class id of each .ldt row, in row order.
+    """
+    return ', '.join(f'{number} = {int(source_id)}' for number, source_id in enumerate(source_ids, start=1))
+
+
 def read_tree_class_to_df(request, session, resource, work_step, *args, **kwargs):
     """
     Read the tree class from the previous step and return as a pandas DataFrame.
