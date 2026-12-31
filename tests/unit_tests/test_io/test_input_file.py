@@ -2,7 +2,7 @@ import datetime
 import json
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 import pytest
 from pytest_unordered import unordered
 
@@ -457,6 +457,27 @@ def _blank_startdate_input_file(input_files_dir, tmp_path):
     blank = tmp_path / 'blank_startdate.in'
     blank.write_text(text.replace('\n06/01/2004/00\n', '\n\n', 1))
     return blank
+
+
+@pytest.mark.parametrize(
+    'value, expected', [
+        ('2021-07-20T00:00:00-07:00', datetime.datetime(2021, 7, 20, 0, 0)),
+        ('2021-07-20T07:00:00.000Z', datetime.datetime(2021, 7, 20, 7, 0)),
+        # pydantic reads a number as a Unix timestamp in UTC
+        (1626764400, datetime.datetime(2021, 7, 20, 7, 0)),
+        ('1626764400', datetime.datetime(2021, 7, 20, 7, 0)),
+    ]
+)
+def test_TimeVariables_STARTDATE_never_has_a_time_zone(value, expected):
+    start_date = TimeVariables(STARTDATE=value).STARTDATE
+
+    assert start_date == expected
+    assert start_date.tzinfo is None
+
+
+def test_TimeVariables_STARTDATE_refuses_text_that_is_not_a_date():
+    with pytest.raises(ValidationError):
+        TimeVariables(STARTDATE='not a date')
 
 
 def test_TimeVariables_STARTDATE_defaults_to_none():
