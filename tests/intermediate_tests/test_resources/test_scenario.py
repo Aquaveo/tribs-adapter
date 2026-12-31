@@ -731,6 +731,9 @@ def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, f
         ('LANDTABLENAME', ['notes.txt', 'landuse.ldt'], 'Input/landuse.ldt'),
         # No file with an expected extension: the first file that is not a sidecar
         ('BEDROCKFILE', ['depth.asc', 'depth.asc.aux.xml', 'a_depth.prj'], 'Input/depth.asc'),
+        # A groundwater grid is a tRIBS .iwt file or an uploaded .asc raster
+        ('GWATERFILE', ['gw.asc.aux.xml', 'gw.asc', 'gw.prj'], 'Input/gw.asc'),
+        ('GWATERFILE', ['gw.asc', 'salas.iwt'], 'Input/salas.iwt'),
     ]
 )
 def test_scenario_validate_link_dataset_path_picks_file_by_extension(
