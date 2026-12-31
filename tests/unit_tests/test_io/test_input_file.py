@@ -370,6 +370,20 @@ def test_tRIBSInput_copy_update(request, input_file, expected_fixture, input_fil
     assert p == expected
 
 
+def test_tRIBSInput_from_flat_dict_reads_meteorological_variables(tmp_path):
+    """The meteorological variables are read from the control file, not left at the model defaults."""
+    cards = {'TLINKE': '3.1', 'MINSNTEMP': '-20.0', 'TEMPLAPSE': '-0.005', 'PRECLAPSE': '0.1', 'SNLIQFRAC': '0.065'}
+
+    t = tRIBSInput.from_flat_dict(cards, 'met.in')
+
+    assert t.run_parameters.meteorological_variables.model_dump() == {
+        'TLINKE': 3.1, 'MINSNTEMP': -20.0, 'TEMPLAPSE': -0.005, 'PRECLAPSE': 0.1, 'SNLIQFRAC': 0.065
+    }
+    # And they survive a write and a second read
+    reread = tRIBSInput.from_input_file(t.to_input_file(tmp_path / 'met.in'))
+    assert reread.run_parameters.meteorological_variables == t.run_parameters.meteorological_variables
+
+
 def _blank_startdate_input_file(input_files_dir, tmp_path):
     """A copy of salas.in with the STARTDATE value line left empty."""
     text = (input_files_dir / 'salas.in').read_text()

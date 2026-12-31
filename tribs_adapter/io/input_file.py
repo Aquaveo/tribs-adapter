@@ -291,7 +291,12 @@ class tRIBSInput(BaseModel):
         # set_value can give it a date on a model read straight from a control file.
         time_variables = TimeVariables(**{'STARTDATE': None, **flat_dict})
         routing_variables = RoutingVariables(**flat_dict)
-        run_parameters = RunParameters(time_variables=time_variables, routing_variables=routing_variables)
+        meteorological_variables = MeteorologicalVariables(**flat_dict)
+        run_parameters = RunParameters(
+            time_variables=time_variables,
+            routing_variables=routing_variables,
+            meteorological_variables=meteorological_variables,
+        )
 
         # Run Options
         run_options = RunOptions(**flat_dict)

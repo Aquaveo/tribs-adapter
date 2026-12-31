@@ -302,7 +302,7 @@ PRECLAPSE:  Precipitation lapse rate
 0.0
 
 SNLIQFRAC:  Maximum fraction of liquid water in snowpack
-0.6
+0.0
 
 ## Meteorological Data
 ## ------------------

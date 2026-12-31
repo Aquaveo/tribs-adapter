@@ -290,7 +290,7 @@ SCGRID:		Soil cover grid data file (*.gdf)
 ## ------------------
 
 TLINKE:		   Atmospheric turbidity parameter
-2.0
+2.5
 
 MINSNTEMP:	Minimum snow temperature 
 -27.0
