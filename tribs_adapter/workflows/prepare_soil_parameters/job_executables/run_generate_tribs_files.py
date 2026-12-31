@@ -18,46 +18,13 @@ from tribs_adapter.resources.dataset import Dataset
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.soil_data_types import depths, soil_vars, tribs_vars
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.workflows.prepare_soil_parameters.read_write_soil_file import (
+    SOIL_TABLE_FILE, TEXTURES_ATTRIBUTE, stored_or_file_textures, update_soil_table
+)
 from tribs_adapter.workflows.utilities import get_gmt_offset
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tethysext.atcore.utilities import parse_url
 from tethys_dataset_services.engines.geoserver_engine import GeoServerSpatialDatasetEngine
-
-
-def convert_to_float_or_string(value):
-    try:
-        return float(value)
-    except ValueError:
-        return value
-
-
-def write_df_to_soil_data(session, soil_table_dataset_id, dataset_dict):
-    """
-    Write the pandas DataFrame to the soil data file.
-    """
-    # Post process the dataset
-    soil = Soil()
-
-    dataset = session.query(Dataset).get(soil_table_dataset_id)
-    client = dataset.file_collection_client
-
-    soil_table_file = 'soils.sdt'
-    file_path = os.path.join(client.path, soil_table_file)
-    data = soil.read_soil_table(textures=True, file_path=file_path)
-
-    for row in data:
-        textures = dataset_dict['Soil Texture Class']
-        for idx in range(len(textures)):
-            if textures[idx] == row['Texture']:
-                row['As'] = convert_to_float_or_string(dataset_dict['Saturated Anisotropy Ratio (As)'][idx])
-                row['Au'] = convert_to_float_or_string(dataset_dict['Unsaturated Anisotropy Ratio (Au)'][idx])
-                row['n'] = convert_to_float_or_string(dataset_dict['Porosity (n)'][idx])
-                row['ks'] = convert_to_float_or_string(dataset_dict['Volumetric Heat Conductivity (ks) (J/msK)'][idx])
-                row['Cs'] = convert_to_float_or_string(dataset_dict['Soil Heat Capacity (Cs) (J/m^3K)'][idx])
-
-    soil.write_soil_table(data, file_path, textures=True)
-
-    return dataset
 
 
 @workflow_step_job
@@ -84,7 +51,17 @@ def main(
     soil_table_dataset_id = workflow.get_attribute('soil_table_dataset_id')
     enter_texture_parameters_step = workflow.get_step_by_name('Enter Texture Parameters')
     dataset_dict = enter_texture_parameters_step.get_parameter('dataset')
-    write_df_to_soil_data(resource_db_session, soil_table_dataset_id, dataset_dict)
+    soil_table_dataset = resource_db_session.query(Dataset).get(soil_table_dataset_id)
+    soil_table_path = os.path.join(soil_table_dataset.file_collection_client.path, SOIL_TABLE_FILE)
+    stored_textures = workflow.get_attribute(TEXTURES_ATTRIBUTE)
+    textures = stored_or_file_textures(soil_table_path, stored_textures)
+    if not stored_textures:
+        # A workflow whose Run Rosetta3 step ran before the texture names left the .sdt: keep them before the table
+        # is rewritten without them, so this step can be run again
+        workflow.set_attribute(TEXTURES_ATTRIBUTE, textures)
+        resource_db_session.commit()
+    for warning in update_soil_table(soil_table_path, dataset_dict, textures):
+        print(f'WARNING: {warning} tRIBS will run with it.')
 
     # 2. Generate .asc files for gdf dataset
     dataset = resource_db_session.query(Dataset).get(dataset_id)

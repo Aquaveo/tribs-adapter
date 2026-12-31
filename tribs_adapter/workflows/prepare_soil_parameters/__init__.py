@@ -80,7 +80,8 @@ class PrepareSoilsWorkflow(TribsWorkflow):
         enter_texture_parameters = TableInputRWS(
             name='Enter Texture Parameters',
             order=30,
-            help="Enter the following parameters for each soil texture.",
+            help="Enter the following parameters for each soil texture. A porosity of 9999.99 takes it from the "
+            "soil grids this workflow makes.",
             options={
                 'dataset_title': 'Soil Texture Parameters',
                 'template_dataset': read_soil_data_to_df,
