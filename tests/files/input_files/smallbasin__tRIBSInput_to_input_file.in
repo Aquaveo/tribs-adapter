@@ -25,8 +25,8 @@
 ## Time Variables  
 ## --------------           
 
-STARTDATE:      Starting time 			 	 (MM/DD/YYYY/HH)
-09/24/1996/00
+STARTDATE:      Starting time 			 	 (MM/DD/YYYY/HH/MM)
+09/24/1996/00/00
 
 RUNTIME:     	Run duration				 (hours)
 1800.0
@@ -191,6 +191,24 @@ OPTLUINTERP:	Option for interpolation of land cover
 OPTPERCOLATION: Option for channel percolation losses
 0
 
+CHANNELCONDUCTIVITY: Conductivity in channel for all methods (mm/hr)
+0.0
+
+TRANSIENTCONDUCTIVITY: Conductivity in channel during transient period (mm/hr)
+0.0
+
+TRANSIENTTIME: Time until transient period ends (hours)
+0.0
+
+CHANNELPOROSITY: Porosity in channel
+0.0
+
+CHANPOREINDEX: Pore index in channel
+0.0
+
+CHANPSIB: Matric potential in channel
+0.0
+
 GFLUXOPTION: 	Option for ground heat flux
 2
 
@@ -217,6 +235,12 @@ OPTRUNON:	Option of runon in overland flow paths
 
 OPTRESERVOIR: 
 0
+
+RESPOLYGONID: File of node IDs representing reservoirs
+
+
+RESDATA: File of elevation-discharge-storage information for each type of reservoir
+
 
 OPTSOILTYPE:
 0

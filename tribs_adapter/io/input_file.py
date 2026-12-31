@@ -227,11 +227,22 @@ class ParallelMode(BaseModel):
     GRAPHFILE: FileDatabasePath = FileDatabasePath()
 
 
+class ChannelTransmissionLosses(BaseModel):
+    """Channel percolation loss parameters, used when OPTPERCOLATION is on."""
+    CHANNELCONDUCTIVITY: float = 0.0
+    TRANSIENTCONDUCTIVITY: float = 0.0
+    TRANSIENTTIME: float = 0.0
+    CHANNELPOROSITY: float = 0.0
+    CHANPOREINDEX: float = 0.0
+    CHANPSIB: float = 0.0
+
+
 class Modes(BaseModel):
     rainfall_forecasting: RainfallForecasting = RainfallForecasting()
     stochastic_climate_forcing: StochasticClimateForcing = StochasticClimateForcing()
     restart: RestartMode = RestartMode()
     parallel: ParallelMode = ParallelMode()
+    channel_transmission_losses: ChannelTransmissionLosses = ChannelTransmissionLosses()
 
 
 class VisualizationOptions(BaseModel):
@@ -320,11 +331,13 @@ class tRIBSInput(BaseModel):
         stochastic_climate_forcing = StochasticClimateForcing(**flat_dict)
         restart_mode = RestartMode(**flat_dict)
         parallel_mode = ParallelMode(**flat_dict)
+        channel_transmission_losses = ChannelTransmissionLosses(**flat_dict)
         modes = Modes(
             rainfall_forecasting=rainfall_forecasting,
             stochastic_climate_forcing=stochastic_climate_forcing,
             restart=restart_mode,
-            parallel=parallel_mode
+            parallel=parallel_mode,
+            channel_transmission_losses=channel_transmission_losses,
         )
 
         # Visualization
