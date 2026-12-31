@@ -717,6 +717,42 @@ def test_scenario_link_non_tin_leaves_srid_unset(db_session, project_with_fdb, f
     assert scenario.srid is None
 
 
+@pytest.mark.parametrize(
+    "card,file_names,expected_path", [
+        # A TIN dataset lists .nodes (and sometimes .reach) before .points
+        ('POINTFILENAME', ['cf1.nodes', 'cf1.points', 'cf1_flow.reach'], 'Input/cf1.points'),
+        ('POINTFILENAME', ['a_flow.reach', 'b.points'], 'Input/b.points'),
+        # A raster dataset holds GDAL sidecars beside the grid
+        ('LANDMAPNAME', ['LU.asc.aux.xml', 'LU.asc', 'LU.prj'], 'Input/LU.asc'),
+        ('LANDMAPNAME', ['LU.asc', 'landuse.lan'], 'Input/landuse.lan'),
+        ('SOILMAPNAME', ['soil.prj', 'soil.soi'], 'Input/soil.soi'),
+        ('SOILTABLENAME', ['notes.txt', 'soils.sdt'], 'Input/soils.sdt'),
+        ('LANDTABLENAME', ['notes.txt', 'landuse.ldt'], 'Input/landuse.ldt'),
+        # No file with an expected extension: the first file that is not a sidecar
+        ('BEDROCKFILE', ['depth.asc', 'depth.asc.aux.xml', 'a_depth.prj'], 'Input/depth.asc'),
+    ]
+)
+def test_scenario_validate_link_dataset_path_picks_file_by_extension(
+    db_session, project_with_fdb, scenario_with_input_file, tmp_path, card, file_names, expected_path, recwarn
+):
+    for file_name in file_names:
+        (tmp_path / file_name).write_text('1\n')
+    dataset = Dataset.new(
+        session=db_session,
+        name='Linked',
+        description='',
+        created_by='_staff',
+        project=scenario_with_input_file.project,
+        dataset_type=Dataset.DatasetTypes.TRIBS_POINTS,
+        srid=26913,
+        items=[tmp_path / file_name for file_name in file_names],
+    )
+
+    path = scenario_with_input_file.validate_link_dataset_path(dataset, card)
+
+    assert path == expected_path
+
+
 def test_scenario_link_tin_with_other_srid_warns(scenario_with_input_file, dataset_with_files, caplog, recwarn):
     scenario = scenario_with_input_file  # SRID 32613; the TIN has 26913
 
