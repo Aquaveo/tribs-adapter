@@ -75,7 +75,8 @@ class PrepareMetWorkflow(TribsWorkflow):
         Returns:
             ResourceWorkflow: the new workflow.
         """  # noqa:E501
-        condor_env = get_condor_env()
+        # The NLDAS job downloads from NASA Earthdata: the only job given that login
+        condor_env = get_condor_env(with_earthdata=True)
 
         # Create new workflow instance
         workflow = cls(name=name, resource_id=resource_id, creator_id=creator_id, lock_when_finished=False)

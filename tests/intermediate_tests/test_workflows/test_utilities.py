@@ -149,3 +149,43 @@ def test_get_condor_env_debug(mocker):
         clear=True
     ):
         assert get_condor_env() == ""
+
+
+CONDOR_ENVIRON = {
+    'CONDOR_FDB_ROOT_DIR': '/some/path/condor',
+    'GEOSERVER_CLUSTER_PORTS': '[8080,8081]',
+    'EARTHDATA_USERNAME': 'someone',
+    'EARTHDATA_PASSWORD': 'secret',
+}
+
+
+def _condor_env(mocker, environ, **kwargs):
+    """get_condor_env() as a dict, run with the given environment variables only."""
+    mocker.patch('django.conf.settings', mocker.Mock(DEBUG=False))
+    with mock.patch.dict('os.environ', environ, clear=True):
+        return dict(pair.split('=', 1) for pair in get_condor_env(**kwargs).split(';'))
+
+
+def test_get_condor_env_leaves_out_the_earthdata_login(mocker):
+    env = _condor_env(mocker, CONDOR_ENVIRON)
+
+    assert 'EARTHDATA_USERNAME' not in env
+    assert 'EARTHDATA_PASSWORD' not in env
+    assert 'secret' not in env.values()
+    assert env['GEOSERVER_CLUSTER_PORTS'] == '[8080,8081]'
+
+
+def test_get_condor_env_with_earthdata_adds_the_login(mocker):
+    env = _condor_env(mocker, CONDOR_ENVIRON, with_earthdata=True)
+
+    assert env['EARTHDATA_USERNAME'] == 'someone'
+    assert env['EARTHDATA_PASSWORD'] == 'secret'
+
+
+def test_get_condor_env_with_earthdata_leaves_out_a_login_that_is_not_set(mocker):
+    environ = {key: value for key, value in CONDOR_ENVIRON.items() if key != 'EARTHDATA_PASSWORD'}
+
+    env = _condor_env(mocker, environ, with_earthdata=True)
+
+    assert env['EARTHDATA_USERNAME'] == 'someone'
+    assert 'EARTHDATA_PASSWORD' not in env
