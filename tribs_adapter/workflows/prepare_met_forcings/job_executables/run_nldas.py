@@ -22,8 +22,10 @@ from tethys_dataset_services.engines.geoserver_engine import GeoServerSpatialDat
 from tethysext.atcore.services.resource_workflows.decorators import workflow_step_job
 from tethysext.atcore.utilities import parse_url
 from tribs_adapter.common.dataset_types import DatasetTypes
+from tribs_adapter.io.util import relink_station_data_files
 from tribs_adapter.resources import Dataset
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager
+from tribs_adapter.workflows.prepare_met_forcings.station_crs import project_watershed, station_epsg
 
 from pytRIBS.classes import Project, Met
 
@@ -112,10 +114,21 @@ def main(
     # ==================================================================================================================
     print("\n\nRun NLDAS...\n\n")
 
-    # 1. Set up the project
+    # 1. Get the watershed and the coordinate system for the station coordinates
+    print('\nGetting watershed features....')
+    timestamp_options = params_json['Select NLDAS Timestep Options']
+    form_values = timestamp_options['parameters']['form-values']
+    sw_features = params_json['Select Watershed']['parameters']['geometry']['features']
+    geo = sw_features[0]['geometry']
+    watershed = Polygon([tuple(cur_l) for cur_l in geo['coordinates'][0]])  # Longitude and latitude
+    # tRIBS weights stations by distance to the mesh nodes, so station coordinates are projected like the mesh
+    epsg = station_epsg(form_values.get('station_crs'))
+    watershed = project_watershed(watershed, epsg)
+    print(f'Station coordinates will be in EPSG:{epsg}.')
+
+    # 2. Set up the project
     tmp_files_dir = tempfile.TemporaryDirectory(prefix='srp_nldas_')
     dir = tmp_files_dir.name
-    epsg = 4326  # WGS84
 
     project_name = 'example'
     proj = Project(dir, name=project_name, epsg=epsg)
@@ -129,19 +142,10 @@ def main(
     met.hydrometstations['value'] = met_sdf_path
     met.gaugestations['value'] = precip_sdf_path
 
-    # 2. Get the dates specified on the form
+    # 3. Get the dates specified on the form
     print('\nValidating entered times....\n')
-    timestamp_options = params_json['Select NLDAS Timestep Options']
-    start_time_str = timestamp_options['parameters']['form-values']['nldas_start_time']
-    end_time_str = timestamp_options['parameters']['form-values']['nldas_end_time']
-    start_time = pd.to_datetime(start_time_str)
-    end_time = pd.to_datetime(end_time_str)
-
-    # 3. Get the watershed centroids
-    print('\nGetting watershed features....')
-    sw_features = params_json['Select Watershed']['parameters']['geometry']['features']
-    geo = sw_features[0]['geometry']
-    watershed = Polygon([tuple(cur_l) for cur_l in geo['coordinates'][0]])
+    start_time = pd.to_datetime(form_values['nldas_start_time'])
+    end_time = pd.to_datetime(form_values['nldas_end_time'])
 
     # 4. Get the elevation for the centroid
     print('\nRunning NLDAS data retrieval....')
@@ -168,6 +172,10 @@ def main(
     finally:
         if os.path.exists(NETRC_PATH):
             os.remove(NETRC_PATH)
+
+    # pytRIBS names each .mdf by its path in this job's temporary folder; a scenario keeps them in Rain and Weather
+    relink_station_data_files(precip_sdf_path, 'Rain')
+    relink_station_data_files(met_sdf_path, 'Weather')
 
     # 6. Save the datasets for the Precipitation and Weather files (MDF and SDF)
     precip_dataset = _save_dataset(

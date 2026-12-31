@@ -7,6 +7,7 @@ from tethysext.atcore.models.resource_workflow_steps import FormInputRWS, Spatia
 from ..tribs_workflow import TribsWorkflow
 from ..utilities import get_condor_env
 from .jobs import REQUEST_CPUS_PER_JOB
+from .station_crs import station_epsg
 
 
 def parse_iso_datetime(value: str) -> datetime.datetime:
@@ -109,7 +110,10 @@ class PrepareMetWorkflow(TribsWorkflow):
                 'param_class': param_class,
                 'form_title': 'NLDAS Timestep Options',
                 'renderer': 'django',
-                'validators': {('nldas_start_time', 'nldas_end_time'): validate_nldas_dates}
+                'validators': {
+                    ('nldas_start_time', 'nldas_end_time'): validate_nldas_dates,
+                    'station_crs': station_epsg,
+                }
             },
         )
         workflow.steps.append(nldas_options_step)

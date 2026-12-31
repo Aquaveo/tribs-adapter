@@ -3,6 +3,8 @@ import logging
 
 import param
 
+from tribs_adapter.workflows.spatial_reference_field import SpatialReference
+
 log = logging.getLogger(f'tethys.{__name__}')
 
 
@@ -37,6 +39,17 @@ class NldasTimestepOptions(param.Parameterized):
                 label='NLDAS Ending time',
                 doc='Set the NLDAS Ending time, in format YYYY-MM-DD, up to yesterday',
                 default=yesterday_str,
+                allow_None=False
+            )
+        )
+        self.param.add_parameter(
+            'station_crs',
+            SpatialReference(
+                label='Station coordinate system',
+                doc='The coordinate system of the tRIBS mesh these stations will be used with. NLDAS stations are '
+                'downloaded in longitude and latitude. Their coordinates are converted to this coordinate system, '
+                'because tRIBS matches stations to mesh nodes by distance. Search by name or EPSG code.',
+                default='',
                 allow_None=False
             )
         )

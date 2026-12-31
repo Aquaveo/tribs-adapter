@@ -63,3 +63,68 @@ def check_files_and_folders_for_filetype(path, filetype):
             if Path(filename).suffix == filetype:
                 file = full_filename
                 return file
+
+
+def relink_station_data_files(sdf_path: Path | str, folder: str, model_root: Path | str | None = None) -> int:
+    """Point the rows of a station file (.sdf) at their data files (.mdf) in the folder the model keeps them in.
+
+    tRIBS opens each station's data file by the path its row gives, relative to the folder the model runs in. A
+    station file written elsewhere can name its data files by a path that only existed there.
+
+    Args:
+        sdf_path: The station file to rewrite in place.
+        folder: The model folder holding the data files, relative to the model root, e.g. "Rain" or "Weather".
+        model_root: When given, a row is left alone if its path already leads to a file under this folder, and is
+            only changed if the data file is in ``folder``. When not given, every row is changed.
+
+    Returns:
+        The number of rows changed.
+    """
+    sdf_path = Path(sdf_path)
+    with sdf_path.open() as f:
+        lines = f.readlines()
+
+    changed = 0
+    for i, line in enumerate(lines[1:], start=1):  # The first line holds the counts
+        parts = line.split(None, 2)
+        if len(parts) < 3:
+            continue
+        station_id, data_path, rest = parts
+        # A path from another system may use either separator
+        relinked = f'{folder}/{re.split(r"[\\/]", data_path)[-1]}'
+        if relinked == data_path:
+            continue
+        if model_root is not None:
+            root = Path(model_root)
+            # An absolute path is another system's, even if a file happens to be there on this one
+            is_absolute = data_path.startswith(('/', '\\')) or re.match(r'[A-Za-z]:', data_path) is not None
+            resolves = not is_absolute and (root / data_path).is_file()
+            if resolves or not (root / relinked).is_file():
+                continue
+        lines[i] = f'{station_id} {relinked} {rest}'
+        changed += 1
+
+    if changed:
+        with sdf_path.open('w') as f:
+            f.writelines(lines)
+    return changed
+
+
+def relink_station_files(model_root: Path | str) -> int:
+    """Point every station file (.sdf) under a model folder at its data files (.mdf), where a row needs it.
+
+    Each station file is checked against the folder it is in (see ``relink_station_data_files``): a row that
+    already leads to a file is left alone, and a row is only changed when its data file is beside the station file.
+    A station file in the model folder itself is left alone.
+
+    Returns:
+        The number of rows changed.
+    """
+    model_root = Path(model_root)
+    changed = 0
+    for sdf_path in sorted(model_root.rglob('*.sdf')):
+        folder = sdf_path.parent.relative_to(model_root).as_posix()
+        if folder == '.':
+            continue
+        changed += relink_station_data_files(sdf_path, folder, model_root=model_root)
+    return changed
