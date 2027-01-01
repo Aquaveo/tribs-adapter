@@ -13,9 +13,11 @@ import re
 _CARD_LINE = re.compile(r'^([A-Z][A-Z0-9_]*):')
 
 # The files tRIBS opens while it checks the control file, in its order, each with the option card and the values of
-# it for which tRIBS opens the file (None: always). From tPreProcess::CheckInputFile, tRIBS 5.3.
+# it for which tRIBS opens the file (None: always). From tPreProcess::CheckInputFile, tRIBS 5.3, with one addition:
+# tRIBS checks POINTFILENAME for option 2 only, and with option 8 stops at mesh creation ("Point file name: ... not
+# found") when the file is missing.
 CHECKED_FILE_CARDS = (
-    ('POINTFILENAME', 'OPTMESHINPUT', (2, )),
+    ('POINTFILENAME', 'OPTMESHINPUT', (2, 8)),
     ('RESPOLYGONID', 'OPTRESERVOIR', (1, )),
     ('RESDATA', 'OPTRESERVOIR', (1, )),
     ('SCGRID', 'OPTSOILTYPE', (1, )),

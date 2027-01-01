@@ -107,7 +107,7 @@ def test_missing_input_files_keeps_the_order_tribs_checks_in(tmp_path):
 
 @pytest.mark.parametrize(
     'card,option_card,opens,skips', [
-        ('POINTFILENAME', 'OPTMESHINPUT', ['2'], ['1', '3']),
+        ('POINTFILENAME', 'OPTMESHINPUT', ['2', '8'], ['1', '3', '9']),
         ('RESPOLYGONID', 'OPTRESERVOIR', ['1'], ['0']),
         ('RESDATA', 'OPTRESERVOIR', ['1'], ['0']),
         ('SCGRID', 'OPTSOILTYPE', ['1'], ['0']),
