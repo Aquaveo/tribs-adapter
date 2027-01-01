@@ -1281,3 +1281,128 @@ def test_scenario_dataset_linked_to_two_cards_is_unlinked_with_the_last_card(
     assert data not in scenario.linked_datasets
 
     _delete_all(db_session, scenario, data)
+
+
+def _mesh_dataset(db_session, project, folder, name, dataset_type=Dataset.DatasetTypes.TRIBS_TIN, with_points=True):
+    """A dataset holding <name>.nodes and, unless told otherwise, <name>.points."""
+    folder.mkdir(exist_ok=True)
+    extensions = ['.nodes', '.points'] if with_points else ['.nodes']
+    for extension in extensions:
+        (folder / f'{name}{extension}').write_text('1\n')
+    return Dataset.new(
+        session=db_session,
+        name=name,
+        description='',
+        created_by='_staff',
+        project=project,
+        dataset_type=dataset_type,
+        srid=32613,
+        items=[folder / f'{name}{extension}' for extension in extensions],
+    )
+
+
+@pytest.fixture
+def scenario_with_tin(db_session, scenario_with_input_file, tmp_path):
+    """A scenario with OPTMESHINPUT 8, a TIN named "tin" as its mesh and a blank POINTFILENAME, and that TIN."""
+    scenario = scenario_with_input_file
+    tin = _mesh_dataset(db_session, scenario.project, tmp_path / 'tin', 'tin')
+    scenario.link_dataset(tin, 'INPUTDATAFILE')
+    scenario.input_file = scenario.input_file.set_value('OPTMESHINPUT', 8)
+    scenario.input_file = scenario.input_file.set_value('POINTFILENAME', FileDatabasePath())
+    created = [tin]
+    yield scenario, tin, created
+    for dataset in created:
+        db_session.delete(dataset)
+    db_session.commit()
+
+
+def test_scenario_link_point_file_from_tin(scenario_with_tin, recwarn):
+    scenario, tin, _ = scenario_with_tin
+
+    assert scenario.link_point_file_from_tin() is True
+
+    point_file = scenario.input_file.get_value('POINTFILENAME')
+    assert point_file.resource_id == tin.id
+    assert point_file.path == 'Input/tin.points'
+
+
+def test_scenario_link_point_file_from_tin_exports_the_points_file(scenario_with_tin, tmp_path, recwarn):
+    scenario, _, _ = scenario_with_tin
+    scenario.link_point_file_from_tin()
+    object_session(scenario).commit()
+
+    scenario.export(tmp_path / 'model', with_datasets=True)
+
+    assert (tmp_path / 'model' / 'Input' / 'tin.points').is_file()
+
+
+@pytest.mark.parametrize('option', [1, 2, 9])
+def test_scenario_link_point_file_from_tin_only_for_option_8(scenario_with_tin, option, recwarn):
+    scenario, _, _ = scenario_with_tin
+    scenario.input_file = scenario.input_file.set_value('OPTMESHINPUT', option)
+
+    assert scenario.link_point_file_from_tin() is False
+
+    assert scenario.input_file.get_value('POINTFILENAME') == FileDatabasePath()
+
+
+def test_scenario_link_point_file_from_tin_without_a_tin(scenario_with_tin, recwarn):
+    scenario, _, _ = scenario_with_tin
+    scenario.input_file = scenario.input_file.set_value('INPUTDATAFILE', FileDatabasePath())
+
+    assert scenario.link_point_file_from_tin() is False
+
+
+def test_scenario_link_point_file_from_tin_keeps_a_typed_path(scenario_with_tin, recwarn):
+    scenario, _, _ = scenario_with_tin
+    typed = FileDatabasePath(path='Input/mine.points')
+    scenario.input_file = scenario.input_file.set_value('POINTFILENAME', typed)
+
+    assert scenario.link_point_file_from_tin() is False
+
+    assert scenario.input_file.get_value('POINTFILENAME') == typed
+
+
+def test_scenario_link_point_file_from_tin_keeps_a_point_file_dataset(db_session, scenario_with_tin, tmp_path, recwarn):
+    scenario, _, created = scenario_with_tin
+    points = _mesh_dataset(
+        db_session, scenario.project, tmp_path / 'points', 'mine', dataset_type=Dataset.DatasetTypes.TRIBS_POINTS
+    )
+    created.append(points)
+    scenario.link_dataset(points, 'POINTFILENAME')
+
+    assert scenario.link_point_file_from_tin() is False
+
+    assert scenario.input_file.get_value('POINTFILENAME').resource_id == points.id
+
+
+def test_scenario_link_point_file_from_tin_replaces_another_tin(db_session, scenario_with_tin, tmp_path, recwarn):
+    scenario, tin, created = scenario_with_tin
+    old_tin = _mesh_dataset(db_session, scenario.project, tmp_path / 'old', 'old')
+    created.append(old_tin)
+    scenario.link_dataset(old_tin, 'POINTFILENAME')
+
+    assert scenario.link_point_file_from_tin() is True
+
+    point_file = scenario.input_file.get_value('POINTFILENAME')
+    assert point_file.resource_id == tin.id
+    assert point_file.path == 'Input/tin.points'
+    assert old_tin not in scenario.linked_datasets
+
+
+def test_scenario_link_point_file_from_tin_already_set(scenario_with_tin, recwarn):
+    scenario, _, _ = scenario_with_tin
+    scenario.link_point_file_from_tin()
+
+    assert scenario.link_point_file_from_tin() is False
+
+
+def test_scenario_link_point_file_from_tin_without_a_points_file(db_session, scenario_with_tin, tmp_path, recwarn):
+    scenario, _, created = scenario_with_tin
+    bare_tin = _mesh_dataset(db_session, scenario.project, tmp_path / 'bare', 'bare', with_points=False)
+    created.append(bare_tin)
+    scenario.link_dataset(bare_tin, 'INPUTDATAFILE')
+
+    assert scenario.link_point_file_from_tin() is False
+
+    assert scenario.input_file.get_value('POINTFILENAME') == FileDatabasePath()
