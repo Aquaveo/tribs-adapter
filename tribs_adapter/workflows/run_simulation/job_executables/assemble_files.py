@@ -142,6 +142,10 @@ def main(
 
     _update_scenario_startdate_and_runtime(resource_db_session, entered_scenario)
     _update_scenario_parallel_settings(resource_db_session, entered_scenario, pp_dataset_id)
+    # Model Control hides POINTFILENAME; with OPTMESHINPUT 8 tRIBS reads the points file of the scenario's TIN
+    if entered_scenario.link_point_file_from_tin():
+        resource_db_session.commit()
+        print(f"POINTFILENAME set from the TIN: {entered_scenario.input_file.get_value('POINTFILENAME').path}")
 
     # 4 - Write scenario data
     if entered_scenario:
@@ -200,10 +204,12 @@ def main(
             raise ValueError("ERROR:  parameter BEDROCKFILE has not been entered.  Required for OPTBEDROCK = 1")
     # OPTMESHINPUT
     optmeshinput = entered_scenario.input_file.get_value('OPTMESHINPUT')
-    if optmeshinput == 2:
+    if optmeshinput in (2, 8):
         pointfilename = entered_scenario.input_file.get_value('POINTFILENAME')
         if pointfilename == '' or pointfilename is None:
-            raise ValueError("ERROR:  parameter POINTFILENAME has not been entered.  Required for OPTMESHINPUT = 2.")
+            raise ValueError(
+                f"ERROR:  parameter POINTFILENAME has not been entered.  Required for OPTMESHINPUT = {optmeshinput}."
+            )
     # OPTLANDUSE
     optlanduse = entered_scenario.input_file.get_value('OPTLANDUSE')
     if optlanduse == 1:

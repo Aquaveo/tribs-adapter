@@ -9,7 +9,7 @@ from tethysext.atcore.models.app_users import Resource
 from tribs_adapter.common.dataset_types import DatasetTypes
 from tribs_adapter.common.file_to_dataset import FILE_TO_DATASET
 from tribs_adapter.io.input_file import tRIBSInput, FileDatabasePath
-from tribs_adapter.io.options import OptConvertData
+from tribs_adapter.io.options import OptConvertData, OptMeshInput
 from tribs_adapter.io.util import relink_station_data_files
 from tribs_adapter.services.tribs_spatial_manager import TribsSpatialManager, raster_data_files
 from .mixins import InputFileAttrMixin, ProjectChildMixin, LinkMixin, SridAttrMixin
@@ -494,6 +494,42 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                 return
         if dataset in self.children:
             self.remove_link(dataset)
+
+    def link_point_file_from_tin(self) -> bool:
+        """Point POINTFILENAME at the scenario's TIN when tRIBS builds its mesh from a points file (OPTMESHINPUT 8).
+
+        Model Control does not show POINTFILENAME: the points file is the one in the TIN linked to INPUTDATAFILE. A
+        POINTFILENAME that names a file of its own, a Point File dataset or a typed path, is left as it is. One that
+        names another TIN, left from an earlier run, is replaced.
+
+        Returns:
+            True if the card was changed. The caller commits.
+        """
+        if self.input_file.get_value('OPTMESHINPUT') != OptMeshInput.pointTriangulator:
+            return False
+        tin_id = getattr(self.input_file.get_value('INPUTDATAFILE'), 'resource_id', None)
+        if not tin_id:
+            return False
+
+        from .dataset import Dataset
+        session = object_session(self)
+        point_file = self.input_file.get_value('POINTFILENAME')
+        current_id = getattr(point_file, 'resource_id', None)
+        current = session.query(Dataset).get(current_id) if current_id else None
+        if current_id and str(current_id) == str(tin_id):
+            return False
+        if current is not None and current.dataset_type != DatasetTypes.TRIBS_TIN:
+            return False
+        if not current_id and getattr(point_file, 'path', ''):
+            return False
+
+        tin = session.query(Dataset).get(tin_id)
+        if tin is None or not any(Path(f).suffix.lower() == '.points' for f in tin.file_collection_client.files):
+            return False  # nothing to point at: the check of the assembled model names the card
+        if current is not None:
+            self.unlink_dataset(current, 'POINTFILENAME')
+        self.link_dataset(tin, 'POINTFILENAME')
+        return True
 
     def update_input_file(self, update: dict):
         """Update the input file with a sparse dictionary representation of the input file.
