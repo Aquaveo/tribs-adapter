@@ -14,6 +14,7 @@ from tribs_adapter.io.input_file import FileDatabasePathCollection
 from tribs_adapter.io.util import relink_station_files
 from tribs_adapter.resources import Dataset
 from tribs_adapter.workflows.job import workflow_step_job_that_stops_the_dag
+from tribs_adapter.workflows.run_simulation.input_check import missing_input_files
 from tribs_adapter.workflows.run_simulation.run_period import DATE_FORMAT, resolve_run_period, station_data_period
 from tribs_adapter.workflows.utilities import safe_str, get_tribspar_executable_path
 
@@ -218,5 +219,14 @@ def main(
 
     # 7 Copy tRIBSpar to the same folder
     shutil.copy2(get_tribspar_executable_path(), os.path.join(tf_files_dir, 'tRIBSpar'))
+
+    # 8 - Stop here when a file the control file names is missing: tRIBS would ask for it, and wait, without end
+    missing = missing_input_files(os.path.join(tf_files_dir, 'tRIBS.in'))
+    if missing:
+        raise RuntimeError(
+            'ERROR:  tRIBS cannot start, the control file names files that are not in the model:\n' +
+            '\n'.join(f'  {file}' for file in missing) +
+            '\nLink a dataset to each of these cards in Model Control (Files And Pathnames).'
+        )
 
     print('\n\nScript assemble_files completed with normal execution.\n\n')
