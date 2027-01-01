@@ -121,16 +121,25 @@ def get_geoserver_ports(debug=False):
     return os.environ.get('GEOSERVER_CLUSTER_PORTS')
 
 
-def get_condor_env():
-    """Build the condor environment variables string. This function should only be called in an app-available environment (don't call in job scripts)."""  # noqa: E501
+EARTHDATA_ENV_VARS = ('EARTHDATA_USERNAME', 'EARTHDATA_PASSWORD')
+
+
+def get_condor_env(with_earthdata=False):
+    """Build the condor environment variables string. This function should only be called in an app-available environment (don't call in job scripts).
+
+    Args:
+        with_earthdata(bool): Add the NASA Earthdata login (EARTHDATA_USERNAME, EARTHDATA_PASSWORD) of this
+            environment. Condor writes a job's environment into its submit file and its ClassAd in clear text, so
+            ask for it only for a job that downloads from Earthdata. One that is not set is left out.
+    """  # noqa: E501
     from django.conf import settings
     debug = settings.DEBUG
     job_env = {
         'FDB_ROOT_DIR': get_condor_fdb_root(debug),
         'GEOSERVER_CLUSTER_PORTS': get_geoserver_ports(debug),
-        'EARTHDATA_USERNAME': os.environ.get('EARTHDATA_USERNAME'),
-        'EARTHDATA_PASSWORD': os.environ.get('EARTHDATA_PASSWORD')
     }
+    if with_earthdata:
+        job_env.update({var: os.environ[var] for var in EARTHDATA_ENV_VARS if os.environ.get(var)})
     job_env.update(get_gdal_data_dirs(debug))
     job_env.update(get_condor_proj_dir(debug))
     job_env.update(get_mpl_config_dir(debug))
