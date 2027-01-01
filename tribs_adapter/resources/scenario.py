@@ -437,14 +437,13 @@ class Scenario(Resource, InputFileAttrMixin, SridAttrMixin, ProjectChildMixin, L
                         path = str(Path('Weather') / Path(file).name)
                     else:
                         path = str(Path('Rain') / Path(file).name)
-        elif card in ["POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE"]:
+        elif card in [
+            "POINTFILENAME", "SOILTABLENAME", "SOILMAPNAME", "LANDTABLENAME", "LANDMAPNAME", "BEDROCKFILE",
+            "GWATERFILE"
+        ]:
             # The file the card expects (a TIN dataset also holds .nodes and .reach files, a raster dataset its
             # .prj and .aux.xml sidecars), stored in the Input directory
             path = str(Path('Input') / Path(self._file_for_card(files, card)).name)
-        elif card == "GWATERFILE":
-            for file in files:
-                if Path(file).suffix == '.iwt':
-                    path = str(Path('Input') / Path(file).name)
         elif card in ["LUGRID", "SCGRID"]:
             # Look for file with the .gdf extension, store in Input direcotry
             for file in files:
